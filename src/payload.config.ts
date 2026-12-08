@@ -26,13 +26,19 @@ const dirname = path.dirname(filename)
  * Enabled only when credentials, endpoint and bucket are all present;
  * otherwise uploads fall back to local disk at /public/media (see Media.ts).
  */
-const s3Bucket = process.env.S3_BUCKET || ''
-const s3Enabled = Boolean(
-  s3Bucket &&
-    process.env.AWS_ACCESS_KEY_ID &&
-    process.env.AWS_SECRET_ACCESS_KEY &&
-    process.env.AWS_ENDPOINT_URL_S3,
-)
+const env = (...names: string[]) => names.map((n) => process.env[n]).find((v) => v && v.trim()) || ''
+
+// Accepts both the AWS-style names (Vercel) and R2_* names (local .env)
+const storage = {
+  bucket: env('S3_BUCKET', 'R2_BUCKET'),
+  accessKeyId: env('AWS_ACCESS_KEY_ID', 'R2_ACCESS_KEY_ID'),
+  secretAccessKey: env('AWS_SECRET_ACCESS_KEY', 'R2_SECRET_ACCESS_KEY'),
+  endpoint: env('AWS_ENDPOINT_URL_S3', 'R2_ENDPOINT'),
+  region: env('AWS_REGION', 'R2_REGION') || 'auto',
+  /** Optional public bucket URL (r2.dev or custom domain); files are then served straight from R2 */
+  publicUrl: env('R2_PUBLIC_URL', 'S3_PUBLIC_URL').replace(/\/+$/, ''),
+}
+const s3Enabled = Boolean(storage.bucket && storage.accessKeyId && storage.secretAccessKey && storage.endpoint)
 
 export default buildConfig({
   admin: {
@@ -106,15 +112,22 @@ export default buildConfig({
     s3Storage({
       enabled: s3Enabled,
       collections: {
-        media: true,
+        media: storage.publicUrl
+          ? {
+              // Media is publicly readable anyway, so serve it from R2/CDN directly
+              disablePayloadAccessControl: true,
+              generateFileURL: ({ filename, prefix }) =>
+                `${storage.publicUrl}/${[prefix, filename].filter((p): p is string => Boolean(p)).map((p) => encodeURIComponent(p)).join('/')}`,
+            }
+          : true,
       },
-      bucket: s3Bucket,
+      bucket: storage.bucket,
       config: {
-        endpoint: process.env.AWS_ENDPOINT_URL_S3,
-        region: process.env.AWS_REGION || 'auto',
+        endpoint: storage.endpoint,
+        region: storage.region,
         credentials: {
-          accessKeyId: process.env.AWS_ACCESS_KEY_ID || '',
-          secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY || '',
+          accessKeyId: storage.accessKeyId,
+          secretAccessKey: storage.secretAccessKey,
         },
         // R2 expects path-style addressing
         forcePathStyle: true,
