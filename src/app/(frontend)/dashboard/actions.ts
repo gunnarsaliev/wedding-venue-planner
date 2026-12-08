@@ -1,0 +1,243 @@
+'use server'
+
+import { revalidatePath } from 'next/cache'
+import { z } from 'zod'
+
+import { canAccessWedding } from '@/access/workspaceAccess'
+import { EXPENSE_CATEGORIES, FUNDING_SOURCES, FUNDING_STATUSES, PAYMENT_STATUSES, TASK_STATUSES } from '@/lib/constants'
+import { getCurrentUser, getPayloadClient } from '@/lib/session'
+
+type ActionResult = { ok: true } | { ok: false; error: string }
+
+async function requireUser() {
+  const user = await getCurrentUser()
+  if (!user) throw new Error('Not signed in')
+  return user
+}
+
+/** Update a task's status. Access control is enforced as the signed-in user. */
+export async function setTaskStatusAction(taskId: number, status: string): Promise<ActionResult> {
+  const parsed = z.enum(TASK_STATUSES).safeParse(status)
+  if (!parsed.success) return { ok: false, error: 'Unknown status' }
+  try {
+    const user = await requireUser()
+    const payload = await getPayloadClient()
+    await payload.update({
+      collection: 'tasks',
+      id: taskId,
+      data: { status: parsed.data },
+      user,
+      overrideAccess: false,
+    })
+    revalidatePath('/dashboard')
+    return { ok: true }
+  } catch (error) {
+    console.error(error)
+    return { ok: false, error: 'Couldn’t update the task.' }
+  }
+}
+
+export async function toggleSubtaskAction(taskId: number, subtaskId: string, done: boolean): Promise<ActionResult> {
+  try {
+    const user = await requireUser()
+    const payload = await getPayloadClient()
+    const task = await payload.findByID({ collection: 'tasks', id: taskId, depth: 0, user, overrideAccess: false })
+    const subtasks = (task.subtasks ?? []).map((s) => (s.id === subtaskId ? { ...s, done } : s))
+    const allDone = subtasks.length > 0 && subtasks.every((s) => s.done)
+    await payload.update({
+      collection: 'tasks',
+      id: taskId,
+      data: {
+        subtasks,
+        // Nudge status along with the checklist
+        ...(allDone && task.status !== 'done' ? { status: 'done' as const } : {}),
+        ...(!allDone && task.status === 'done' ? { status: 'in_progress' as const } : {}),
+        ...(!allDone && task.status === 'todo' && done ? { status: 'in_progress' as const } : {}),
+      },
+      user,
+      overrideAccess: false,
+    })
+    revalidatePath('/dashboard')
+    return { ok: true }
+  } catch (error) {
+    console.error(error)
+    return { ok: false, error: 'Couldn’t update the subtask.' }
+  }
+}
+
+const amount = z
+  .string()
+  .trim()
+  .optional()
+  .transform((v) => (v ? Number(v.replace(/[,\s]/g, '')) : undefined))
+  .pipe(z.number({ error: 'Enter a number' }).min(0, 'Must be 0 or more').max(100_000_000).optional())
+
+const entrySchema = z.discriminatedUnion('entryType', [
+  z.object({
+    entryType: z.literal('expense'),
+    weddingId: z.coerce.number(),
+    id: z.coerce.number().int().optional(),
+    title: z.string().trim().min(1, 'Add a short title').max(160),
+    category: z.enum(EXPENSE_CATEGORIES, { error: 'Choose a category' }),
+    estimatedCost: amount,
+    actualCost: amount,
+    paidAmount: amount,
+    paymentStatus: z.enum(PAYMENT_STATUSES).default('Unpaid'),
+    dueDate: z.string().optional(),
+    notes: z.string().trim().max(2000).optional(),
+  }),
+  z.object({
+    entryType: z.literal('fund'),
+    weddingId: z.coerce.number(),
+    id: z.coerce.number().int().optional(),
+    title: z.string().trim().max(160).optional(),
+    fundingSource: z.enum(FUNDING_SOURCES, { error: 'Choose a contributor' }),
+    fundingStatus: z.enum(FUNDING_STATUSES).default('Pledged'),
+    pledgedAmount: amount,
+    receivedAmount: amount,
+    notes: z.string().trim().max(2000).optional(),
+  }),
+])
+
+/** Details for the funding celebration: how much new money was recorded and from whom. */
+export type Celebration = { amount: number; source: string; received: boolean }
+
+export type LogEntryState =
+  | { status: 'idle' }
+  | { status: 'success'; message: string; celebrate?: Celebration }
+  | { status: 'error'; message: string; fieldErrors?: Partial<Record<string, string[]>> }
+
+/** Create or (with `id`) update an expense or funding entry. */
+export async function logBudgetEntryAction(_prev: LogEntryState, formData: FormData): Promise<LogEntryState> {
+  const raw = Object.fromEntries(
+    [...formData.entries()].filter(([k, v]) => typeof v === 'string' && !k.startsWith('$ACTION') && v !== ''),
+  )
+  const parsed = entrySchema.safeParse(raw)
+  if (!parsed.success) {
+    return { status: 'error', message: 'Please check the highlighted fields.', fieldErrors: z.flattenError(parsed.error).fieldErrors }
+  }
+  try {
+    const user = await requireUser()
+    const payload = await getPayloadClient()
+    const { weddingId, id, ...entry } = parsed.data
+    if (!(await canAccessWedding(payload, user, weddingId))) {
+      return { status: 'error', message: 'You don’t have access to this wedding.' }
+    }
+    const asUser = { user, overrideAccess: false as const }
+
+    // Blank optional fields clear the stored value when editing
+    const data =
+      entry.entryType === 'fund'
+        ? {
+            pledgedAmount: null,
+            receivedAmount: null,
+            notes: null,
+            ...entry,
+            title: entry.title || `Contribution — ${entry.fundingSource}`,
+          }
+        : {
+            estimatedCost: null,
+            actualCost: null,
+            paidAmount: null,
+            notes: null,
+            ...entry,
+            dueDate: entry.dueDate ? new Date(entry.dueDate).toISOString() : null,
+          }
+
+    let previous: { pledgedAmount?: number | null; receivedAmount?: number | null } | null = null
+    if (id) {
+      const existing = await payload.findByID({ collection: 'budget-items', id, depth: 0, ...asUser })
+      const existingWedding = typeof existing.wedding === 'object' ? existing.wedding.id : existing.wedding
+      if (existingWedding !== weddingId) return { status: 'error', message: 'This entry belongs to another wedding.' }
+      previous = existing
+      await payload.update({ collection: 'budget-items', id, data, ...asUser })
+    } else {
+      await payload.create({ collection: 'budget-items', data: { ...data, wedding: weddingId }, ...asUser })
+    }
+    revalidatePath('/dashboard')
+
+    if (entry.entryType === 'fund') {
+      // Celebrate new money: more received, or (if nothing received yet) more pledged
+      const gainReceived = (entry.receivedAmount ?? 0) - (previous?.receivedAmount ?? 0)
+      const gainPledged = (entry.pledgedAmount ?? 0) - (previous?.pledgedAmount ?? 0)
+      const celebrate =
+        gainReceived > 0
+          ? { amount: gainReceived, source: entry.fundingSource, received: true }
+          : gainPledged > 0
+            ? { amount: gainPledged, source: entry.fundingSource, received: false }
+            : undefined
+      return { status: 'success', message: id ? 'Funding updated' : 'Funding recorded', celebrate }
+    }
+    return { status: 'success', message: id ? 'Expense updated' : 'Expense recorded' }
+  } catch (error) {
+    console.error(error)
+    return { status: 'error', message: 'Couldn’t save this entry. Please try again.' }
+  }
+}
+
+export async function deleteBudgetEntryAction(weddingId: number, id: number): Promise<ActionResult> {
+  try {
+    const user = await requireUser()
+    const payload = await getPayloadClient()
+    if (!(await canAccessWedding(payload, user, weddingId))) return { ok: false, error: 'You don’t have access to this wedding.' }
+    const res = await payload.delete({
+      collection: 'budget-items',
+      where: { and: [{ id: { equals: id } }, { wedding: { equals: weddingId } }] },
+      user,
+      overrideAccess: false,
+    })
+    if (res.docs.length === 0) return { ok: false, error: 'Entry not found.' }
+    revalidatePath('/dashboard')
+    return { ok: true }
+  } catch (error) {
+    console.error(error)
+    return { ok: false, error: 'Couldn’t delete this entry.' }
+  }
+}
+
+/**
+ * One-tap settle: an expense becomes "Paid in Full" (paid = actual, or estimate),
+ * a contribution becomes "Received in Account" (received = pledged).
+ */
+export async function settleBudgetEntryAction(
+  weddingId: number,
+  id: number,
+): Promise<{ ok: true; celebrate?: Celebration } | { ok: false; error: string }> {
+  try {
+    const user = await requireUser()
+    const payload = await getPayloadClient()
+    if (!(await canAccessWedding(payload, user, weddingId))) return { ok: false, error: 'You don’t have access to this wedding.' }
+    const asUser = { user, overrideAccess: false as const }
+    const item = await payload.findByID({ collection: 'budget-items', id, depth: 0, ...asUser })
+    const itemWedding = typeof item.wedding === 'object' ? item.wedding.id : item.wedding
+    if (itemWedding !== weddingId) return { ok: false, error: 'Entry not found.' }
+
+    if (item.entryType === 'fund') {
+      const pledged = item.pledgedAmount ?? 0
+      const received = item.receivedAmount ?? 0
+      if (pledged <= received) return { ok: false, error: 'Nothing left to receive — update the pledged amount first.' }
+      await payload.update({
+        collection: 'budget-items',
+        id,
+        data: { receivedAmount: pledged, fundingStatus: 'Received in Account' },
+        ...asUser,
+      })
+      revalidatePath('/dashboard')
+      return { ok: true, celebrate: { amount: pledged - received, source: item.fundingSource ?? item.title, received: true } }
+    }
+
+    const committed = (item.actualCost ?? 0) > 0 ? item.actualCost! : (item.estimatedCost ?? 0)
+    if (committed <= 0) return { ok: false, error: 'Add a cost first, then mark it paid.' }
+    await payload.update({
+      collection: 'budget-items',
+      id,
+      data: { paidAmount: committed, paymentStatus: 'Paid in Full' },
+      ...asUser,
+    })
+    revalidatePath('/dashboard')
+    return { ok: true }
+  } catch (error) {
+    console.error(error)
+    return { ok: false, error: 'Couldn’t update this entry.' }
+  }
+}

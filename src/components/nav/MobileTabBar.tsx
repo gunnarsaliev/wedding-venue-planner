@@ -1,0 +1,57 @@
+'use client'
+
+import { motion } from 'motion/react'
+import Link from 'next/link'
+import { usePathname } from 'next/navigation'
+
+import { EVE_OPEN_EVENT } from '@/lib/eve'
+
+const TABS = [
+  { href: '/dashboard', label: 'Overview', icon: '◇', match: (p: string) => p === '/dashboard' },
+  { href: '/dashboard/guests', label: 'Guests', icon: '♡', match: (p: string) => p.startsWith('/dashboard/guests') },
+  { href: '/dashboard#tasks-heading', label: 'Checklist', icon: '✓', match: () => false },
+]
+
+/** Thumb-reach navigation for phones; hidden from `lg` up where the header and Eve panel take over. */
+export function MobileTabBar() {
+  const pathname = usePathname()
+  return (
+    <nav
+      aria-label="Primary"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-linen bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
+    >
+      <ul className="mx-auto grid max-w-md grid-cols-4">
+        {TABS.map((t) => {
+          const active = t.match(pathname)
+          return (
+            <li key={t.label}>
+              <Link
+                href={t.href}
+                aria-current={active ? 'page' : undefined}
+                className={`relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] tracking-[0.08em] uppercase transition-colors ${active ? 'text-sage-dark' : 'text-charcoal/75 active:text-sage'}`}
+              >
+                {active && <motion.span layoutId="tab-indicator" className="absolute inset-x-5 top-0 h-0.5 bg-gold" transition={{ type: 'spring', stiffness: 500, damping: 40 }} />}
+                <span aria-hidden="true" className="text-lg leading-none">
+                  {t.icon}
+                </span>
+                {t.label}
+              </Link>
+            </li>
+          )
+        })}
+        <li>
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new Event(EVE_OPEN_EVENT))}
+            className="flex min-h-14 w-full flex-col items-center justify-center gap-0.5 text-[11px] tracking-[0.08em] text-sage-dark uppercase active:scale-95"
+          >
+            <span aria-hidden="true" className="text-lg leading-none text-gold">
+              ✦
+            </span>
+            Ask Eve
+          </button>
+        </li>
+      </ul>
+    </nav>
+  )
+}

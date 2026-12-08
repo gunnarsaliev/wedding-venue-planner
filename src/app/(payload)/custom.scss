@@ -1,0 +1,158 @@
+@import url('https://fonts.googleapis.com/css2?family=Raleway:ital,wght@0,300..700;1,400&display=swap');
+
+/*
+ * Wedding-themed auth screens.
+ * Scoped to Payload's minimal template (login, forgot / reset password)
+ * so the rest of the admin keeps its native styling.
+ */
+$ivory: #faf8f5;
+$charcoal: #2c2a29;
+$sage: #6b7a68;
+$sage-dark: #566354;
+$gold: #b59a6b;
+$serif: 'Raleway', ui-sans-serif, system-ui, sans-serif;
+
+html[data-theme] body:has(.template-minimal) {
+  background: $ivory;
+}
+
+.template-minimal {
+  --theme-bg: #{$ivory};
+  --theme-input-bg: #ffffff;
+  --theme-text: #{$charcoal};
+  --theme-elevation-0: #{$ivory};
+  --theme-elevation-50: #f2eee8;
+  --theme-elevation-100: #e9e3da;
+  --theme-elevation-150: #ddd5c9;
+  --theme-elevation-400: #9b948b;
+  --theme-elevation-800: #{$charcoal};
+  --theme-elevation-1000: #{$charcoal};
+
+  background:
+    radial-gradient(circle at 15% 10%, rgba($gold, 0.08), transparent 45%),
+    radial-gradient(circle at 85% 90%, rgba($sage, 0.1), transparent 50%),
+    $ivory;
+  color: $charcoal;
+  min-height: 100vh;
+
+  .template-minimal__wrap {
+    position: relative;
+    background: #fffdfa;
+    border: 1px solid rgba($gold, 0.45);
+    box-shadow:
+      0 0 0 6px #fffdfa,
+      0 0 0 7px rgba($gold, 0.25),
+      0 24px 60px -24px rgba($charcoal, 0.25);
+    padding: 3rem 2.75rem 2.5rem;
+    border-radius: 2px;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: $serif;
+    font-weight: 500;
+    color: $charcoal;
+    letter-spacing: 0.01em;
+  }
+
+  label,
+  .field-label {
+    color: $charcoal;
+    letter-spacing: 0.04em;
+  }
+
+  input[type='email'],
+  input[type='password'],
+  input[type='text'] {
+    background: #fff;
+    border-color: rgba($charcoal, 0.15);
+    border-radius: 2px;
+
+    &:focus,
+    &:focus-visible {
+      border-color: $sage;
+      box-shadow: 0 0 0 3px rgba($sage, 0.18);
+    }
+  }
+
+  .btn--style-primary {
+    --bg-color: #{$sage};
+    --hover-bg: #{$sage-dark};
+    --color: #{$ivory};
+    background-color: $sage;
+    color: $ivory;
+    border: 1px solid $sage;
+    border-radius: 2px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    font-size: 0.8rem;
+
+    &:hover,
+    &:focus-visible {
+      background-color: $sage-dark;
+      border-color: $gold;
+    }
+  }
+
+  a {
+    color: $sage;
+    text-decoration-color: rgba($gold, 0.6);
+    text-underline-offset: 3px;
+
+    &:hover {
+      color: $gold;
+    }
+  }
+}
+
+/* Login page specifics */
+.template-minimal.login {
+  .login__brand {
+    display: none; // replaced by the wedding emblem
+  }
+}
+
+.wedding-login-header {
+  text-align: center;
+  margin-bottom: 2rem;
+
+  &__emblem {
+    display: block;
+    margin: 0 auto 1rem;
+  }
+
+  &__eyebrow {
+    margin: 0 0 0.5rem;
+    font-size: 0.7rem;
+    letter-spacing: 0.32em;
+    text-transform: uppercase;
+    color: $sage;
+  }
+
+  &__title {
+    margin: 0;
+    font-family: $serif;
+    font-size: 2.6rem;
+    font-weight: 500;
+    line-height: 1.1;
+    color: $charcoal;
+  }
+
+  &__rule {
+    width: 56px;
+    height: 1px;
+    margin: 1.1rem auto;
+    background: $gold;
+  }
+
+  &__subtitle {
+    margin: 0 auto;
+    max-width: 30ch;
+    font-family: $serif;
+    font-style: italic;
+    font-size: 1.15rem;
+    line-height: 1.5;
+    color: rgba($charcoal, 0.75);
+  }
+}

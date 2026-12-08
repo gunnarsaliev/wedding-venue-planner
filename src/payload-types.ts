@@ -64,11 +64,20 @@ export type SupportedTimezones =
 export interface Config {
   auth: {
     users: UserAuthOperations;
+    'payload-mcp-api-keys': PayloadMcpApiKeyAuthOperations;
   };
   blocks: {};
   collections: {
+    weddings: Wedding;
+    tasks: Task;
+    'budget-items': BudgetItem;
+    locations: Location;
+    vendors: Vendor;
+    guests: Guest;
+    'wedding-timeline': WeddingTimeline;
     users: User;
     media: Media;
+    'payload-mcp-api-keys': PayloadMcpApiKey;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
     'payload-preferences': PayloadPreference;
@@ -76,15 +85,23 @@ export interface Config {
   };
   collectionsJoins: {};
   collectionsSelect: {
+    weddings: WeddingsSelect<false> | WeddingsSelect<true>;
+    tasks: TasksSelect<false> | TasksSelect<true>;
+    'budget-items': BudgetItemsSelect<false> | BudgetItemsSelect<true>;
+    locations: LocationsSelect<false> | LocationsSelect<true>;
+    vendors: VendorsSelect<false> | VendorsSelect<true>;
+    guests: GuestsSelect<false> | GuestsSelect<true>;
+    'wedding-timeline': WeddingTimelineSelect<false> | WeddingTimelineSelect<true>;
     users: UsersSelect<false> | UsersSelect<true>;
     media: MediaSelect<false> | MediaSelect<true>;
+    'payload-mcp-api-keys': PayloadMcpApiKeysSelect<false> | PayloadMcpApiKeysSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
     'payload-preferences': PayloadPreferencesSelect<false> | PayloadPreferencesSelect<true>;
     'payload-migrations': PayloadMigrationsSelect<false> | PayloadMigrationsSelect<true>;
   };
   db: {
-    defaultIDType: string;
+    defaultIDType: number;
   };
   fallbackLocale: null;
   globals: {};
@@ -93,7 +110,7 @@ export interface Config {
   widgets: {
     collections: CollectionsWidget;
   };
-  user: User;
+  user: User | PayloadMcpApiKey;
   jobs: {
     tasks: unknown;
     workflows: unknown;
@@ -117,12 +134,73 @@ export interface UserAuthOperations {
     password: string;
   };
 }
+export interface PayloadMcpApiKeyAuthOperations {
+  forgotPassword: {
+    email: string;
+    password: string;
+  };
+  login: {
+    email: string;
+    password: string;
+  };
+  registerFirstUser: {
+    email: string;
+    password: string;
+  };
+  unlock: {
+    email: string;
+    password: string;
+  };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "weddings".
+ */
+export interface Wedding {
+  id: number;
+  title: string;
+  /**
+   * Leave empty to generate from the title. Used for public /rsvp/[slug] and /submit-venue/[slug] links
+   */
+  slug: string;
+  weddingDate?: string | null;
+  city?: string | null;
+  estimatedGuests?: number | null;
+  mode?: ('couple' | 'agency') | null;
+  currency?: ('EUR' | 'BGN' | 'USD' | 'GBP') | null;
+  agencyName?: string | null;
+  selectedPriorities?:
+    | (
+        | 'outdoor_ceremony'
+        | 'civil_ceremony'
+        | 'church_ceremony'
+        | 'outside_alcohol'
+        | 'accommodation_block'
+        | 'honeymoon'
+        | 'wedding_games'
+        | 'pro_decorations'
+      )[]
+    | null;
+  owner: number | User;
+  coupleUsers?: (number | User)[] | null;
+  teamUsers?: (number | User)[] | null;
+  onboardingCompleted?: boolean | null;
+  updatedAt: string;
+  createdAt: string;
+}
 /**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "users".
  */
 export interface User {
-  id: string;
+  id: number;
+  name: string;
+  role: 'super_admin' | 'agency_planner' | 'couple' | 'coordinator' | 'vendor';
+  /**
+   * For agency planners
+   */
+  agencyName?: string | null;
+  phone?: string | null;
   updatedAt: string;
   createdAt: string;
   email: string;
@@ -145,10 +223,131 @@ export interface User {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "tasks".
+ */
+export interface Task {
+  id: number;
+  /**
+   * Filled in automatically when you belong to a single wedding.
+   */
+  wedding: number | Wedding;
+  title: string;
+  description?: {
+    root: {
+      type: string;
+      children: {
+        type: any;
+        version: number;
+        [k: string]: unknown;
+      }[];
+      direction: ('ltr' | 'rtl') | null;
+      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+      indent: number;
+      version: number;
+    };
+    [k: string]: unknown;
+  } | null;
+  category?:
+    | (
+        | 'Venue & Ceremony'
+        | 'Food, Cake & Bar'
+        | 'Photo, Video & Music'
+        | 'Florals, Decor & Print'
+        | 'Attire & Beauty'
+        | 'Guests & Program'
+        | 'Logistics, Legal & Travel'
+      )
+    | null;
+  timelinePhase?: ('9-12 Months Out' | '6-8 Months Out' | '3-5 Months Out' | '1 Month Out' | 'Wedding Week') | null;
+  status?: ('todo' | 'in_progress' | 'waiting' | 'done') | null;
+  dueDate?: string | null;
+  completedAt?: string | null;
+  subtasks?:
+    | {
+        label: string;
+        done?: boolean | null;
+        id?: string | null;
+      }[]
+    | null;
+  assignedTo?: (number | User)[] | null;
+  venue?: (number | null) | Location;
+  budgetItem?: (number | null) | BudgetItem;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * Wedding venues: restaurants, resorts, hotels and estates.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "locations".
+ */
+export interface Location {
+  id: number;
+  /**
+   * Filled in automatically when you belong to a single wedding.
+   */
+  wedding: number | Wedding;
+  name: string;
+  venueType: 'Restaurant' | 'Wedding Resort' | 'Hotel' | 'Estate / Winery' | 'Other';
+  city: string;
+  address?: string | null;
+  website?: string | null;
+  contactName?: string | null;
+  contactEmail?: string | null;
+  contactPhone?: string | null;
+  gallery?: (number | Media)[] | null;
+  minGuests?: number | null;
+  maxGuests?: number | null;
+  /**
+   * Average menu/cover price per guest
+   */
+  pricePerPerson?: number | null;
+  /**
+   * Base venue hire fee if applicable
+   */
+  venueRentalFee?: number | null;
+  pricingNotes?: string | null;
+  hasCakeCuttingFee?: boolean | null;
+  /**
+   * Fee amount or conditions
+   */
+  cakeCuttingFeeDetails?: string | null;
+  outsideAlcoholAllowed?: boolean | null;
+  /**
+   * Corkage fee per bottle and rules
+   */
+  corkageFeePerBottle?: string | null;
+  menuTastingTiming?: string | null;
+  hasOutdoorCeremonySpace?: boolean | null;
+  outdoorCeremonyCost?: string | null;
+  decorationIncluded?: boolean | null;
+  decorationDetails?: string | null;
+  worksWithProDecorators?: boolean | null;
+  decoratorNotes?: string | null;
+  contractSigned?: boolean | null;
+  contractNotes?: string | null;
+  communicationMethod?: string | null;
+  finalGuestCountDeadline?: string | null;
+  checkInTime?: string | null;
+  hasGuestAccommodationDiscount?: boolean | null;
+  accommodationDiscountDetails?: string | null;
+  status?: ('Inquiry Sent' | 'Visited' | 'Proposal Received' | 'Shortlisted' | 'Booked' | 'Rejected') | null;
+  /**
+   * 1 (poor) – 5 (excellent)
+   */
+  rating?: number | null;
+  internalNotes?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * Venue photos, floor plans, brochures, receipts and contracts.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "media".
  */
 export interface Media {
-  id: string;
+  id: number;
   alt: string;
   updatedAt: string;
   createdAt: string;
@@ -164,10 +363,299 @@ export interface Media {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "budget-items".
+ */
+export interface BudgetItem {
+  id: number;
+  /**
+   * Filled in automatically when you belong to a single wedding.
+   */
+  wedding: number | Wedding;
+  title: string;
+  entryType: 'expense' | 'fund';
+  venue?: (number | null) | Location;
+  category?:
+    | (
+        | 'Venue, Catering & Rooms'
+        | 'Photo, Video & DJ'
+        | 'Attire, Rings & Beauty'
+        | 'Honeymoon'
+        | 'Drinks & Wedding Cake'
+        | 'Flowers, Decor & Stationery'
+        | 'Ceremonies & Transport'
+        | 'Entertainment, Games & Favors'
+        | 'Legal, Fees & Contingencies'
+        | 'Pre-Wedding & Thank-You Events'
+      )
+    | null;
+  estimatedCost?: number | null;
+  actualCost?: number | null;
+  paidAmount?: number | null;
+  /**
+   * (Actual or estimated) − paid. Calculated automatically.
+   */
+  remainingBalance?: number | null;
+  paymentStatus?: ('Unpaid' | 'Deposit Paid' | 'Partially Paid' | 'Paid in Full') | null;
+  dueDate?: string | null;
+  receipt?: (number | null) | Media;
+  fundingSource?:
+    | (
+        | 'Groom'
+        | 'Bride'
+        | 'Joint Couple Savings'
+        | "Groom's Parents"
+        | "Bride's Parents"
+        | 'Extended Family / Sponsors'
+        | 'Expected Monetary Gifts'
+        | 'Other'
+      )
+    | null;
+  fundingStatus?: ('Pledged' | 'Partially Received' | 'Received in Account' | 'Paid Directly to Vendor') | null;
+  pledgedAmount?: number | null;
+  receivedAmount?: number | null;
+  notes?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "vendors".
+ */
+export interface Vendor {
+  id: number;
+  /**
+   * Filled in automatically when you belong to a single wedding.
+   */
+  wedding: number | Wedding;
+  businessName: string;
+  category?:
+    | (
+        | 'Photographer'
+        | 'Videographer'
+        | 'DJ / Band'
+        | 'Florist'
+        | 'Decorator'
+        | 'Cake / Baker'
+        | 'Officiant'
+        | 'Hair & Makeup'
+        | 'Transport'
+        | 'Stationery'
+        | 'Other'
+      )
+    | null;
+  status?: ('Researching' | 'Contacted' | 'Quote Received' | 'Shortlisted' | 'Contract Signed' | 'Paid in Full') | null;
+  contactName?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  requiresVendorMeal?: boolean | null;
+  contractFile?: (number | null) | Media;
+  linkedBudgetItem?: (number | null) | BudgetItem;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "guests".
+ */
+export interface Guest {
+  id: number;
+  /**
+   * Filled in automatically when you belong to a single wedding.
+   */
+  wedding: number | Wedding;
+  fullName: string;
+  email?: string | null;
+  phone?: string | null;
+  side?: ("Bride's Side" | "Groom's Side" | 'Mutual') | null;
+  groupOrFamily?: string | null;
+  guestType?: ('Adult' | 'Child' | 'Infant') | null;
+  rsvpStatus?: ('Pending' | 'Attending' | 'Declined') | null;
+  tableNumber?: string | null;
+  dietaryRestrictions?: string | null;
+  needsAccommodation?: boolean | null;
+  assignedHotel?: (number | null) | Location;
+  songRequest?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "wedding-timeline".
+ */
+export interface WeddingTimeline {
+  id: number;
+  /**
+   * Filled in automatically when you belong to a single wedding.
+   */
+  wedding: number | Wedding;
+  /**
+   * 24h, e.g. 16:30
+   */
+  timeSlot: string;
+  title: string;
+  locationArea?: string | null;
+  audience?: ('Public Guest Program' | 'Behind-the-Scenes Vendor Only') | null;
+  responsibleUser?: (number | null) | User;
+  notes?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * API keys control which collections, resources, tools, and prompts MCP clients can access
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "payload-mcp-api-keys".
+ */
+export interface PayloadMcpApiKey {
+  id: number;
+  /**
+   * The user that the API key is associated with.
+   */
+  user: number | User;
+  /**
+   * A useful label for the API key.
+   */
+  label?: string | null;
+  /**
+   * The purpose of the API key.
+   */
+  description?: string | null;
+  guests?: {
+    /**
+     * Allow clients to find guests.
+     */
+    find?: boolean | null;
+    /**
+     * Allow clients to create guests.
+     */
+    create?: boolean | null;
+    /**
+     * Allow clients to update guests.
+     */
+    update?: boolean | null;
+  };
+  tasks?: {
+    /**
+     * Allow clients to find tasks.
+     */
+    find?: boolean | null;
+    /**
+     * Allow clients to create tasks.
+     */
+    create?: boolean | null;
+    /**
+     * Allow clients to update tasks.
+     */
+    update?: boolean | null;
+  };
+  budgetItems?: {
+    /**
+     * Allow clients to find budget-items.
+     */
+    find?: boolean | null;
+    /**
+     * Allow clients to create budget-items.
+     */
+    create?: boolean | null;
+    /**
+     * Allow clients to update budget-items.
+     */
+    update?: boolean | null;
+  };
+  locations?: {
+    /**
+     * Allow clients to find locations.
+     */
+    find?: boolean | null;
+  };
+  vendors?: {
+    /**
+     * Allow clients to find vendors.
+     */
+    find?: boolean | null;
+  };
+  weddingTimeline?: {
+    /**
+     * Allow clients to find wedding-timeline.
+     */
+    find?: boolean | null;
+    /**
+     * Allow clients to create wedding-timeline.
+     */
+    create?: boolean | null;
+    /**
+     * Allow clients to update wedding-timeline.
+     */
+    update?: boolean | null;
+  };
+  'payload-mcp-tool'?: {
+    /**
+     * Live snapshot of the wedding: date, days remaining, guest RSVP counts, venue status, task progress and Total Funding vs. Expenses. Call before answering general progress or budget questions.
+     */
+    getWeddingOverview?: boolean | null;
+    /**
+     * List guests with RSVP, side, dietary needs, accommodation and table. Filter by RSVP status, side or search text.
+     */
+    listGuests?: boolean | null;
+    /**
+     * Add one or more guests to the guest list. Guests whose name (or email) is already on the list are skipped and reported.
+     */
+    addGuests?: boolean | null;
+    /**
+     * Update a guest found by ID or name: RSVP, dietary needs, table, side, accommodation, contact details, etc.
+     */
+    updateGuest?: boolean | null;
+    /**
+     * List checklist tasks with status, category, phase, due date and subtask progress. Use dueWithinDays to find what to tackle soon.
+     */
+    listTasks?: boolean | null;
+    /**
+     * Create a checklist task, optionally with subtasks, a due date and notes.
+     */
+    addTask?: boolean | null;
+    /**
+     * Update a task found by ID or title: change status, due date, category or phase, rename it, add subtasks or tick subtasks off.
+     */
+    updateTask?: boolean | null;
+    /**
+     * List budget entries: expenses (estimated, actual, paid, remaining, status) and funding contributions (pledged, received).
+     */
+    listBudget?: boolean | null;
+    /**
+     * Record money from a contributor (Groom, Bride, parents, sponsors, gifts…). By default amounts are ADDED to that contributor’s existing entry; use mode "set" to replace them.
+     */
+    logFunding?: boolean | null;
+    /**
+     * Create or update an expense. Matches an existing expense by expenseId or exact title; otherwise creates one (category required). Use addPayment for a new payment on top of what was paid.
+     */
+    logExpense?: boolean | null;
+    /**
+     * All venues for this wedding with capacity, pricing, cake-cutting fees, corkage, outdoor ceremony cost, decoration policy, check-in times and guest room discounts.
+     */
+    compareVenues?: boolean | null;
+    /**
+     * The day-of run-of-show, in time order.
+     */
+    getTimeline?: boolean | null;
+    /**
+     * Add an item to the day-of timeline (e.g. "17:30 First look photos").
+     */
+    addTimelineItem?: boolean | null;
+  };
+  updatedAt: string;
+  createdAt: string;
+  enableAPIKey?: boolean | null;
+  apiKey?: string | null;
+  apiKeyIndex?: string | null;
+  hasAPIKey?: boolean | null;
+  collection: 'payload-mcp-api-keys';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
 export interface PayloadKv {
-  id: string;
+  id: number;
   key: string;
   data:
     | {
@@ -184,21 +672,58 @@ export interface PayloadKv {
  * via the `definition` "payload-locked-documents".
  */
 export interface PayloadLockedDocument {
-  id: string;
+  id: number;
   document?:
     | ({
+        relationTo: 'weddings';
+        value: number | Wedding;
+      } | null)
+    | ({
+        relationTo: 'tasks';
+        value: number | Task;
+      } | null)
+    | ({
+        relationTo: 'budget-items';
+        value: number | BudgetItem;
+      } | null)
+    | ({
+        relationTo: 'locations';
+        value: number | Location;
+      } | null)
+    | ({
+        relationTo: 'vendors';
+        value: number | Vendor;
+      } | null)
+    | ({
+        relationTo: 'guests';
+        value: number | Guest;
+      } | null)
+    | ({
+        relationTo: 'wedding-timeline';
+        value: number | WeddingTimeline;
+      } | null)
+    | ({
         relationTo: 'users';
-        value: string | User;
+        value: number | User;
       } | null)
     | ({
         relationTo: 'media';
-        value: string | Media;
+        value: number | Media;
+      } | null)
+    | ({
+        relationTo: 'payload-mcp-api-keys';
+        value: number | PayloadMcpApiKey;
       } | null);
   globalSlug?: string | null;
-  user: {
-    relationTo: 'users';
-    value: string | User;
-  };
+  user:
+    | {
+        relationTo: 'users';
+        value: number | User;
+      }
+    | {
+        relationTo: 'payload-mcp-api-keys';
+        value: number | PayloadMcpApiKey;
+      };
   updatedAt: string;
   createdAt: string;
 }
@@ -207,11 +732,16 @@ export interface PayloadLockedDocument {
  * via the `definition` "payload-preferences".
  */
 export interface PayloadPreference {
-  id: string;
-  user: {
-    relationTo: 'users';
-    value: string | User;
-  };
+  id: number;
+  user:
+    | {
+        relationTo: 'users';
+        value: number | User;
+      }
+    | {
+        relationTo: 'payload-mcp-api-keys';
+        value: number | PayloadMcpApiKey;
+      };
   key?: string | null;
   value?:
     | {
@@ -230,7 +760,7 @@ export interface PayloadPreference {
  * via the `definition` "payload-migrations".
  */
 export interface PayloadMigration {
-  id: string;
+  id: number;
   name?: string | null;
   batch?: number | null;
   updatedAt: string;
@@ -238,9 +768,183 @@ export interface PayloadMigration {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "weddings_select".
+ */
+export interface WeddingsSelect<T extends boolean = true> {
+  title?: T;
+  slug?: T;
+  weddingDate?: T;
+  city?: T;
+  estimatedGuests?: T;
+  mode?: T;
+  currency?: T;
+  agencyName?: T;
+  selectedPriorities?: T;
+  owner?: T;
+  coupleUsers?: T;
+  teamUsers?: T;
+  onboardingCompleted?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "tasks_select".
+ */
+export interface TasksSelect<T extends boolean = true> {
+  wedding?: T;
+  title?: T;
+  description?: T;
+  category?: T;
+  timelinePhase?: T;
+  status?: T;
+  dueDate?: T;
+  completedAt?: T;
+  subtasks?:
+    | T
+    | {
+        label?: T;
+        done?: T;
+        id?: T;
+      };
+  assignedTo?: T;
+  venue?: T;
+  budgetItem?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "budget-items_select".
+ */
+export interface BudgetItemsSelect<T extends boolean = true> {
+  wedding?: T;
+  title?: T;
+  entryType?: T;
+  venue?: T;
+  category?: T;
+  estimatedCost?: T;
+  actualCost?: T;
+  paidAmount?: T;
+  remainingBalance?: T;
+  paymentStatus?: T;
+  dueDate?: T;
+  receipt?: T;
+  fundingSource?: T;
+  fundingStatus?: T;
+  pledgedAmount?: T;
+  receivedAmount?: T;
+  notes?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "locations_select".
+ */
+export interface LocationsSelect<T extends boolean = true> {
+  wedding?: T;
+  name?: T;
+  venueType?: T;
+  city?: T;
+  address?: T;
+  website?: T;
+  contactName?: T;
+  contactEmail?: T;
+  contactPhone?: T;
+  gallery?: T;
+  minGuests?: T;
+  maxGuests?: T;
+  pricePerPerson?: T;
+  venueRentalFee?: T;
+  pricingNotes?: T;
+  hasCakeCuttingFee?: T;
+  cakeCuttingFeeDetails?: T;
+  outsideAlcoholAllowed?: T;
+  corkageFeePerBottle?: T;
+  menuTastingTiming?: T;
+  hasOutdoorCeremonySpace?: T;
+  outdoorCeremonyCost?: T;
+  decorationIncluded?: T;
+  decorationDetails?: T;
+  worksWithProDecorators?: T;
+  decoratorNotes?: T;
+  contractSigned?: T;
+  contractNotes?: T;
+  communicationMethod?: T;
+  finalGuestCountDeadline?: T;
+  checkInTime?: T;
+  hasGuestAccommodationDiscount?: T;
+  accommodationDiscountDetails?: T;
+  status?: T;
+  rating?: T;
+  internalNotes?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "vendors_select".
+ */
+export interface VendorsSelect<T extends boolean = true> {
+  wedding?: T;
+  businessName?: T;
+  category?: T;
+  status?: T;
+  contactName?: T;
+  email?: T;
+  phone?: T;
+  requiresVendorMeal?: T;
+  contractFile?: T;
+  linkedBudgetItem?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "guests_select".
+ */
+export interface GuestsSelect<T extends boolean = true> {
+  wedding?: T;
+  fullName?: T;
+  email?: T;
+  phone?: T;
+  side?: T;
+  groupOrFamily?: T;
+  guestType?: T;
+  rsvpStatus?: T;
+  tableNumber?: T;
+  dietaryRestrictions?: T;
+  needsAccommodation?: T;
+  assignedHotel?: T;
+  songRequest?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "wedding-timeline_select".
+ */
+export interface WeddingTimelineSelect<T extends boolean = true> {
+  wedding?: T;
+  timeSlot?: T;
+  title?: T;
+  locationArea?: T;
+  audience?: T;
+  responsibleUser?: T;
+  notes?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "users_select".
  */
 export interface UsersSelect<T extends boolean = true> {
+  name?: T;
+  role?: T;
+  agencyName?: T;
+  phone?: T;
   updatedAt?: T;
   createdAt?: T;
   email?: T;
@@ -276,6 +980,76 @@ export interface MediaSelect<T extends boolean = true> {
   height?: T;
   focalX?: T;
   focalY?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "payload-mcp-api-keys_select".
+ */
+export interface PayloadMcpApiKeysSelect<T extends boolean = true> {
+  user?: T;
+  label?: T;
+  description?: T;
+  guests?:
+    | T
+    | {
+        find?: T;
+        create?: T;
+        update?: T;
+      };
+  tasks?:
+    | T
+    | {
+        find?: T;
+        create?: T;
+        update?: T;
+      };
+  budgetItems?:
+    | T
+    | {
+        find?: T;
+        create?: T;
+        update?: T;
+      };
+  locations?:
+    | T
+    | {
+        find?: T;
+      };
+  vendors?:
+    | T
+    | {
+        find?: T;
+      };
+  weddingTimeline?:
+    | T
+    | {
+        find?: T;
+        create?: T;
+        update?: T;
+      };
+  'payload-mcp-tool'?:
+    | T
+    | {
+        getWeddingOverview?: T;
+        listGuests?: T;
+        addGuests?: T;
+        updateGuest?: T;
+        listTasks?: T;
+        addTask?: T;
+        updateTask?: T;
+        listBudget?: T;
+        logFunding?: T;
+        logExpense?: T;
+        compareVenues?: T;
+        getTimeline?: T;
+        addTimelineItem?: T;
+      };
+  updatedAt?: T;
+  createdAt?: T;
+  enableAPIKey?: T;
+  apiKey?: T;
+  apiKeyIndex?: T;
+  hasAPIKey?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
