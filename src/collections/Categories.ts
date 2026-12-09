@@ -2,6 +2,8 @@ import type { CollectionConfig } from 'payload'
 
 import { superAdminOnly } from '../access/workspaceAccess'
 import { slugField } from '../fields/slug'
+import { revalidateTags } from '../lib/cache/hooks'
+import { cacheTags } from '../lib/cache/tags'
 
 /** Blog categories, localized (en/bg). Public to read; managed by super admins. */
 export const Categories: CollectionConfig = {
@@ -23,6 +25,7 @@ export const Categories: CollectionConfig = {
     update: superAdminOnly,
     delete: superAdminOnly,
   },
+  hooks: revalidateTags(cacheTags.blog),
   fields: [
     {
       name: 'title',

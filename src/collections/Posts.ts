@@ -2,6 +2,8 @@ import type { Access, CollectionBeforeChangeHook, CollectionConfig } from 'paylo
 
 import { appUser, isSuperAdmin, superAdminOnly } from '../access/workspaceAccess'
 import { slugField } from '../fields/slug'
+import { revalidateTags } from '../lib/cache/hooks'
+import { cacheTags } from '../lib/cache/tags'
 
 /** Super admins see drafts; everyone else only published posts. */
 const readPosts: Access = ({ req }) => {
@@ -45,7 +47,7 @@ export const Posts: CollectionConfig = {
     drafts: { autosave: { interval: 2000 } },
     maxPerDoc: 25,
   },
-  hooks: { beforeChange: [setAuthor] },
+  hooks: { beforeChange: [setAuthor], ...revalidateTags(cacheTags.blog) },
   fields: [
     {
       name: 'title',

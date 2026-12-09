@@ -51,3 +51,19 @@ export const revalidateTimelineAfterDelete: CollectionAfterDeleteHook<WeddingTim
   expire(req, timelineTags(doc))
   return doc
 }
+
+/** After-change/delete hooks that expire fixed tags, for public site content (blog, pages, FAQ). */
+export const revalidateTags = (...tags: string[]) => ({
+  afterChange: [
+    ((args) => {
+      expire(args.req, tags)
+      return args.doc
+    }) satisfies CollectionAfterChangeHook,
+  ],
+  afterDelete: [
+    ((args) => {
+      expire(args.req, tags)
+      return args.doc
+    }) satisfies CollectionAfterDeleteHook,
+  ],
+})

@@ -9,4 +9,10 @@ export const cacheTags = {
   publicWedding: (slug: string) => `public-wedding:${slug}`,
   /** One wedding's public guest program */
   publicTimeline: (weddingId: number | string) => `public-timeline:${weddingId}`,
+  /** Blog posts and categories */
+  blog: 'blog',
+  /** CMS pages (about, terms, privacy…) */
+  pages: 'pages',
+  /** FAQ entries */
+  faqs: 'faqs',
 } as const

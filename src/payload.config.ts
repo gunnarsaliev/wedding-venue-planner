@@ -18,6 +18,9 @@ import { BudgetItems } from './collections/BudgetItems'
 import { Guests } from './collections/Guests'
 import { Vendors } from './collections/Vendors'
 import { WeddingTimeline } from './collections/WeddingTimeline'
+import { ContactMessages } from './collections/ContactMessages'
+import { Faqs } from './collections/Faqs'
+import { Pages } from './collections/Pages'
 import { Posts } from './collections/Posts'
 import { Categories } from './collections/Categories'
 import { weddingTools } from './mcp/weddingTools'
@@ -58,7 +61,7 @@ export default buildConfig({
       beforeLogin: ['@/components/admin/WeddingLoginHeader#WeddingLoginHeader'],
     },
   },
-  collections: [Weddings, Tasks, BudgetItems, Locations, Vendors, Guests, WeddingTimeline, Posts, Categories, Users, Media],
+  collections: [Weddings, Tasks, BudgetItems, Locations, Vendors, Guests, WeddingTimeline, Posts, Categories, Pages, Faqs, ContactMessages, Users, Media],
   editor: lexicalEditor(),
   /** Content languages: fields marked `localized: true` store one value per locale */
   localization: {
@@ -80,7 +83,10 @@ export default buildConfig({
     pool: {
       connectionString: process.env.DATABASE_URL || process.env.DATABASE_URI || '',
     },
-    push: process.env.NODE_ENV !== 'production',
+    // Never auto-sync the schema by default: local dev shares the production database,
+    // and a dev push skips the data-copy steps in migrations. Opt in with PAYLOAD_DB_PUSH=true
+    // only against a throwaway database; otherwise change the schema with `payload migrate:create`.
+    push: process.env.PAYLOAD_DB_PUSH === 'true',
     migrationDir: path.resolve(dirname, 'migrations'),
   }),
   sharp,
