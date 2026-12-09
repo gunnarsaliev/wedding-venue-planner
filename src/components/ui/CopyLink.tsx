@@ -1,10 +1,12 @@
 'use client'
 
+import { useTranslations } from 'next-intl'
 import { useState, useSyncExternalStore } from 'react'
 
 const noopSubscribe = () => () => {}
 
-export function CopyLink({ path, label = 'Copy link' }: { path: string; label?: string }) {
+export function CopyLink({ path, label }: { path: string; label?: string }) {
+  const t = useTranslations('CopyLink')
   const origin = useSyncExternalStore(noopSubscribe, () => window.location.origin, () => '')
   const url = `${origin}${path}`
   const [copied, setCopied] = useState(false)
@@ -14,7 +16,7 @@ export function CopyLink({ path, label = 'Copy link' }: { path: string; label?: 
       <input
         readOnly
         value={url}
-        aria-label="Shareable link"
+        aria-label={t('label')}
         onFocus={(e) => e.currentTarget.select()}
         className="min-w-0 flex-1 bg-transparent px-3 py-2 text-charcoal/70 focus:outline-none"
       />
@@ -27,7 +29,7 @@ export function CopyLink({ path, label = 'Copy link' }: { path: string; label?: 
         }}
         className="shrink-0 border-l border-linen px-4 text-[11px] tracking-[0.15em] text-sage uppercase transition hover:bg-ivory hover:text-gold"
       >
-        <span aria-live="polite">{copied ? 'Copied ✓' : label}</span>
+        <span aria-live="polite">{copied ? t('copied') : (label ?? t('copy'))}</span>
       </button>
     </div>
   )

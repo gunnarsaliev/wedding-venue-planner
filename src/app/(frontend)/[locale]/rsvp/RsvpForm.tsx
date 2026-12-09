@@ -1,22 +1,71 @@
 'use client'
 
+import { useTranslations } from 'next-intl'
 import { useActionState, useState } from 'react'
 import { useFormStatus } from 'react-dom'
 
 import { Rings } from '@/components/ui/Rings'
 import { btnPrimary, btnSecondary, inputCls, labelCls } from '@/components/ui/styles'
+import { optionLabel } from '@/i18n/options'
 import { GUEST_TYPES } from '@/lib/constants'
 
 import { submitRsvp, type RsvpState } from './actions'
 
-export function RsvpForm({ slug }: { slug: string }) {
-  const [key, setKey] = useState(0)
-  return <Inner key={key} slug={slug} onReset={() => setKey((k) => k + 1)} />
+/** A guest opened their personal link: the form is prefilled from their record. */
+export type RsvpGuest = {
+  slug: string
+  fullName: string
+  rsvpStatus?: string | null
+  guestType?: string | null
+  dietaryRestrictions?: string | null
+  needsAccommodation?: boolean | null
+  songRequest?: string | null
 }
 
-function Inner({ slug, onReset }: { slug: string; onReset: () => void }) {
-  const [state, action] = useActionState(submitRsvp.bind(null, slug), { status: 'idle' } as RsvpState)
-  const values = state.status === 'error' ? state.values : {}
+export function RsvpForm({ slug, guest }: { slug: string; guest?: RsvpGuest }) {
+  const [key, setKey] = useState(0)
+  // On a personal link, "Change my response" reopens the form with what was just sent
+  const [initial, setInitial] = useState(() => guestValues(guest))
+  return (
+    <Inner
+      key={key}
+      slug={slug}
+      guestSlug={guest?.slug ?? null}
+      initial={guest ? initial : {}}
+      onReset={(sent) => {
+        if (sent) setInitial(sent)
+        setKey((k) => k + 1)
+      }}
+    />
+  )
+}
+
+function guestValues(guest?: RsvpGuest): Record<string, string> {
+  if (!guest) return {}
+  const v: Record<string, string> = { fullName: guest.fullName }
+  if (guest.rsvpStatus === 'Attending' || guest.rsvpStatus === 'Declined') v.rsvpStatus = guest.rsvpStatus
+  if (guest.guestType) v.guestType = guest.guestType
+  if (guest.dietaryRestrictions) v.dietaryRestrictions = guest.dietaryRestrictions
+  if (guest.needsAccommodation) v.needsAccommodation = 'on'
+  if (guest.songRequest) v.songRequest = guest.songRequest
+  return v
+}
+
+function Inner({
+  slug,
+  guestSlug,
+  initial,
+  onReset,
+}: {
+  slug: string
+  guestSlug: string | null
+  initial: Record<string, string>
+  onReset: (sent?: Record<string, string>) => void
+}) {
+  const t = useTranslations('Rsvp')
+  const tOpt = useTranslations('Options')
+  const [state, action] = useActionState(submitRsvp.bind(null, slug, guestSlug), { status: 'idle' } as RsvpState)
+  const values = state.status === 'error' ? state.values : initial
   const errors = state.status === 'error' ? state.fieldErrors : {}
   const [attending, setAttending] = useState(values.rsvpStatus ?? '')
 
@@ -25,15 +74,13 @@ function Inner({ slug, onReset }: { slug: string; onReset: () => void }) {
       <div role="status" className="border border-gold/40 bg-paper px-8 py-14 text-center">
         <Rings className="mx-auto text-gold" size={64} />
         <h2 className="mt-6 font-serif text-4xl font-medium">
-          {state.attending ? `See you there, ${state.name}!` : `Thank you, ${state.name}`}
+          {state.attending ? t('seeYou', { name: state.name }) : t('thanks', { name: state.name })}
         </h2>
         <p className="mx-auto mt-4 max-w-md font-serif text-lg text-charcoal/70">
-          {state.attending
-            ? 'Your RSVP is saved. We can’t wait to celebrate with you.'
-            : 'We’ll miss you. Thank you for letting us know.'}
+          {state.attending ? t('savedAttending') : t('savedDeclined')}
         </p>
-        <button type="button" onClick={onReset} className={`${btnSecondary} mt-8`}>
-          RSVP for another guest
+        <button type="button" onClick={() => onReset(state.values)} className={`${btnSecondary} mt-8`}>
+          {guestSlug ? t('change') : t('another')}
         </button>
       </div>
     )
@@ -53,11 +100,11 @@ function Inner({ slug, onReset }: { slug: string; onReset: () => void }) {
       </div>
 
       <fieldset>
-        <legend className={labelCls}>Will you attend?</legend>
+        <legend className={labelCls}>{t('willAttend')}</legend>
         <div className="mt-3 grid grid-cols-2 gap-3">
           {[
-            ['Attending', 'Joyfully accepts'],
-            ['Declined', 'Regretfully declines'],
+            ['Attending', t('accepts')],
+            ['Declined', t('declines')],
           ].map(([value, label]) => (
             <label
               key={value}
@@ -78,30 +125,29 @@ function Inner({ slug, onReset }: { slug: string; onReset: () => void }) {
         {err('rsvpStatus') && <p className="mt-1.5 text-sm text-red-800">{err('rsvpStatus')}</p>}
       </fieldset>
 
-      <div className="grid gap-6 sm:grid-cols-2">
-        <Field name="fullName" label="Full name" defaultValue={values.fullName} error={err('fullName')} autoComplete="name" />
-        <Field name="email" label="Email" type="email" defaultValue={values.email} error={err('email')} autoComplete="email" hint="To update your RSVP later" />
-      </div>
+      <Field name="fullName" label={t('fullName')} defaultValue={values.fullName} error={err('fullName')} autoComplete="name" />
 
       {attending !== 'Declined' && (
         <>
           <div className="grid gap-6 sm:grid-cols-2">
             <div>
               <label htmlFor="guestType" className={labelCls}>
-                Guest
+                {t('guest')}
               </label>
               <select id="guestType" name="guestType" defaultValue={values.guestType ?? 'Adult'} className={inputCls}>
-                {GUEST_TYPES.map((t) => (
-                  <option key={t}>{t}</option>
+                {GUEST_TYPES.map((type) => (
+                  <option key={type} value={type}>
+                    {optionLabel(tOpt, 'guestType', type)}
+                  </option>
                 ))}
               </select>
             </div>
-            <Field name="dietaryRestrictions" label="Dietary requirements" defaultValue={values.dietaryRestrictions} placeholder="Vegetarian, nut allergy…" />
+            <Field name="dietaryRestrictions" label={t('dietary')} defaultValue={values.dietaryRestrictions} placeholder={t('dietaryPlaceholder')} />
           </div>
-          <Field name="songRequest" label="A song that will get you dancing" defaultValue={values.songRequest} />
+          <Field name="songRequest" label={t('song')} defaultValue={values.songRequest} />
           <label className="flex cursor-pointer items-center gap-3">
             <input type="checkbox" name="needsAccommodation" defaultChecked={values.needsAccommodation === 'on'} className="size-5 accent-sage" />
-            <span className="font-serif text-lg">I’ll need accommodation</span>
+            <span className="font-serif text-lg">{t('accommodation')}</span>
           </label>
         </>
       )}
@@ -133,11 +179,12 @@ function Field({
 }
 
 function Submit() {
+  const t = useTranslations('Rsvp')
   const { pending } = useFormStatus()
   return (
     <button type="submit" disabled={pending} className={`${btnPrimary} min-w-64`}>
       {pending && <span aria-hidden className="size-4 animate-spin rounded-full border-2 border-ivory/40 border-t-ivory" />}
-      {pending ? 'Sending…' : 'Send RSVP'}
+      {pending ? t('sending') : t('send')}
     </button>
   )
 }

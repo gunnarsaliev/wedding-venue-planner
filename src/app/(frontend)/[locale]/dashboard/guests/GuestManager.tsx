@@ -3,10 +3,13 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useActionState, useDeferredValue, useEffect, useMemo, useOptimistic, useState, useTransition } from 'react'
 import { useFormStatus } from 'react-dom'
+import { useLocale, useTranslations } from 'next-intl'
 
 import { AnimatedNumber, EASE_OUT } from '@/components/motion'
 import { Modal } from '@/components/ui/Modal'
 import { btnPrimary, btnSecondary, inputCls, labelCls } from '@/components/ui/styles'
+import { getPathname } from '@/i18n/navigation'
+import { optionLabel, type OptionGroup } from '@/i18n/options'
 import { GUEST_SIDES, GUEST_TYPES, RSVP_STATUSES } from '@/lib/constants'
 
 import { deleteGuestAction, saveGuestAction, setGuestRsvpAction, type FormState } from '../manageActions'
@@ -14,6 +17,7 @@ import { deleteGuestAction, saveGuestAction, setGuestRsvpAction, type FormState 
 export type GuestRow = {
   id: number
   fullName: string
+  slug: string | null
   email: string | null
   phone: string | null
   side: string | null
@@ -37,14 +41,14 @@ const RSVP_STYLE: Record<string, string> = {
 }
 
 const SORTS = {
-  name: { label: 'Name', fn: (a: GuestRow, b: GuestRow) => a.fullName.localeCompare(b.fullName) },
-  rsvp: { label: 'RSVP', fn: (a: GuestRow, b: GuestRow) => RSVP_STATUSES.indexOf(a.rsvpStatus as Rsvp) - RSVP_STATUSES.indexOf(b.rsvpStatus as Rsvp) || a.fullName.localeCompare(b.fullName) },
+  name: { label: 'sortName', fn: (a: GuestRow, b: GuestRow) => a.fullName.localeCompare(b.fullName) },
+  rsvp: { label: 'sortRsvp', fn: (a: GuestRow, b: GuestRow) => RSVP_STATUSES.indexOf(a.rsvpStatus as Rsvp) - RSVP_STATUSES.indexOf(b.rsvpStatus as Rsvp) || a.fullName.localeCompare(b.fullName) },
   table: {
-    label: 'Table',
+    label: 'sortTable',
     fn: (a: GuestRow, b: GuestRow) =>
       (a.tableNumber ?? '~').localeCompare(b.tableNumber ?? '~', undefined, { numeric: true }) || a.fullName.localeCompare(b.fullName),
   },
-  group: { label: 'Group / family', fn: (a: GuestRow, b: GuestRow) => (a.groupOrFamily ?? '~').localeCompare(b.groupOrFamily ?? '~') || a.fullName.localeCompare(b.fullName) },
+  group: { label: 'sortGroup', fn: (a: GuestRow, b: GuestRow) => (a.groupOrFamily ?? '~').localeCompare(b.groupOrFamily ?? '~') || a.fullName.localeCompare(b.fullName) },
 } as const
 
 export function GuestManager({
@@ -60,6 +64,9 @@ export function GuestManager({
   guests: GuestRow[]
   venues: Venue[]
 }) {
+  const t = useTranslations('Guests')
+  const tOpt = useTranslations('Options')
+  const locale = useLocale()
   const [query, setQuery] = useState('')
   const search = useDeferredValue(query.trim().toLowerCase())
   const [rsvp, setRsvp] = useState<Rsvp | ''>('')
@@ -77,10 +84,20 @@ export function GuestManager({
   // Toasts disappear on their own
   useEffect(() => {
     if (!toast) return
-    const t = setTimeout(() => setToast(null), 3200)
-    return () => clearTimeout(t)
+    const timer = setTimeout(() => setToast(null), 3200)
+    return () => clearTimeout(timer)
   }, [toast])
   const notify = (text: string, tone: 'ok' | 'error' = 'ok') => setToast((prev) => ({ id: (prev?.id ?? 0) + 1, text, tone }))
+
+  const copyInviteLink = async (g: GuestRow) => {
+    if (!g.slug) return
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}${getPathname({ href: `/rsvp/${weddingSlug}/${g.slug}`, locale })}`)
+      notify(t('copied', { name: g.fullName }))
+    } catch {
+      notify(t('copyFailed'), 'error')
+    }
+  }
 
   const counts = useMemo(() => {
     const c = { total: list.length, Attending: 0, Pending: 0, Declined: 0, dietary: 0, accommodation: 0 }
@@ -117,7 +134,7 @@ export function GuestManager({
       setEditing(null)
       patch({ type: 'delete', id: g.id })
       const res = await deleteGuestAction(weddingId, g.id)
-      notify(res.ok ? `${g.fullName} removed` : res.error, res.ok ? 'ok' : 'error')
+      notify(res.ok ? t('removed', { name: g.fullName }) : res.error, res.ok ? 'ok' : 'error')
     })
 
   const exportCsv = () => {
@@ -149,19 +166,19 @@ export function GuestManager({
     <>
       {/* Summary + RSVP filters (tap a number to filter) */}
       <div className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {chip('', estimatedGuests ? `of ~${estimatedGuests} invited` : 'All guests', counts.total, 'text-charcoal')}
-        {chip('Attending', 'Attending', counts.Attending, 'text-sage')}
-        {chip('Pending', 'Pending', counts.Pending, 'text-gold')}
-        {chip('Declined', 'Declined', counts.Declined, 'text-charcoal/75')}
+        {chip('', estimatedGuests ? t('ofInvited', { count: estimatedGuests }) : t('allGuests'), counts.total, 'text-charcoal')}
+        {chip('Attending', optionLabel(tOpt, 'rsvpStatus', 'Attending'), counts.Attending, 'text-sage')}
+        {chip('Pending', optionLabel(tOpt, 'rsvpStatus', 'Pending'), counts.Pending, 'text-gold')}
+        {chip('Declined', optionLabel(tOpt, 'rsvpStatus', 'Declined'), counts.Declined, 'text-charcoal/75')}
       </div>
       <p className="mt-3 text-sm text-charcoal/75">
-        {counts.dietary} with dietary needs · {counts.accommodation} need accommodation
+        {t('needs', { dietary: counts.dietary, accommodation: counts.accommodation })}
       </p>
 
       {/* Toolbar */}
       <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
         <label className="relative flex-1">
-          <span className="sr-only">Search guests</span>
+          <span className="sr-only">{t('search')}</span>
           <span aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-charcoal/60">
             ⌕
           </span>
@@ -169,59 +186,61 @@ export function GuestManager({
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search name, family, table, dietary…"
+            placeholder={t('searchPlaceholder')}
             className={`${inputCls} mt-0 pl-9`}
           />
         </label>
         <div className="grid grid-cols-2 gap-2 sm:flex">
-          <select aria-label="Filter by side" value={side} onChange={(e) => setSide(e.target.value)} className={`${inputCls} mt-0 sm:w-40`}>
-            <option value="">Both sides</option>
+          <select aria-label={t('filterSide')} value={side} onChange={(e) => setSide(e.target.value)} className={`${inputCls} mt-0 sm:w-40`}>
+            <option value="">{t('bothSides')}</option>
             {GUEST_SIDES.map((s) => (
-              <option key={s}>{s}</option>
+              <option key={s} value={s}>
+                {optionLabel(tOpt, 'guestSide', s)}
+              </option>
             ))}
           </select>
-          <select aria-label="Sort guests" value={sort} onChange={(e) => setSort(e.target.value as keyof typeof SORTS)} className={`${inputCls} mt-0 sm:w-40`}>
+          <select aria-label={t('sortLabel')} value={sort} onChange={(e) => setSort(e.target.value as keyof typeof SORTS)} className={`${inputCls} mt-0 sm:w-40`}>
             {Object.entries(SORTS).map(([k, v]) => (
               <option key={k} value={k}>
-                Sort: {v.label}
+                {t('sortPrefix', { label: t(v.label) })}
               </option>
             ))}
           </select>
         </div>
         <button type="button" onClick={() => setEditing('new')} className={`${btnPrimary} min-h-11 whitespace-nowrap`}>
-          + Add guest
+          {t('add')}
         </button>
       </div>
 
       <div className="mt-3 flex items-center justify-between text-xs text-charcoal/75">
         <span aria-live="polite">
-          Showing {filtered.length} of {list.length}
+          {t('showing', { shown: filtered.length, total: list.length })}
         </span>
         <button type="button" onClick={exportCsv} disabled={filtered.length === 0} className="min-h-11 px-1 font-medium tracking-[0.12em] text-sage uppercase hover:text-gold disabled:opacity-50">
-          Export CSV
+          {t('exportCsv')}
         </button>
       </div>
 
       {/* Desktop column headings */}
-      <div className="mt-2 hidden grid-cols-[minmax(0,2fr)_minmax(0,1.1fr)_7.5rem_4.5rem_minmax(0,1.2fr)_4rem] gap-4 border-b border-charcoal/20 px-4 pb-2 text-[11px] font-medium tracking-[0.15em] text-charcoal/75 uppercase md:grid">
-        <span>Guest</span>
-        <span>Side / group</span>
-        <span>RSVP</span>
-        <span>Table</span>
-        <span>Dietary & stay</span>
-        <span className="sr-only">Actions</span>
+      <div className="mt-2 hidden grid-cols-[minmax(0,2fr)_minmax(0,1.1fr)_7.5rem_4.5rem_minmax(0,1.2fr)_7rem] gap-4 border-b border-charcoal/20 px-4 pb-2 text-[11px] font-medium tracking-[0.15em] text-charcoal/75 uppercase md:grid">
+        <span>{t('colGuest')}</span>
+        <span>{t('colSide')}</span>
+        <span>{t('colRsvp')}</span>
+        <span>{t('colTable')}</span>
+        <span>{t('colDietary')}</span>
+        <span className="sr-only">{t('colActions')}</span>
       </div>
 
       {list.length === 0 ? (
         <div className="mt-4 border border-dashed border-charcoal/25 px-6 py-14 text-center">
-          <p className="font-serif text-2xl">No guests yet</p>
-          <p className="mt-2 text-sm text-charcoal/75">Add them here, share your RSVP link, or just tell Eve who’s coming.</p>
+          <p className="font-serif text-2xl">{t('emptyTitle')}</p>
+          <p className="mt-2 text-sm text-charcoal/75">{t('emptyBody')}</p>
           <button type="button" onClick={() => setEditing('new')} className={`${btnPrimary} mt-6`}>
-            + Add your first guest
+            {t('addFirst')}
           </button>
         </div>
       ) : filtered.length === 0 ? (
-        <p className="mt-4 py-10 text-center text-sm text-charcoal/75">No guests match these filters.</p>
+        <p className="mt-4 py-10 text-center text-sm text-charcoal/75">{t('noMatch')}</p>
       ) : (
         <motion.ul layout className="mt-2 space-y-2 md:space-y-0 md:divide-y md:divide-linen md:border-b md:border-linen">
           <AnimatePresence initial={false}>
@@ -232,10 +251,10 @@ export function GuestManager({
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0, transition: { duration: 0.3, ease: EASE_OUT } }}
                 exit={{ opacity: 0, x: -20, transition: { duration: 0.2 } }}
-                className="border border-linen bg-paper px-4 py-3 md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,1.1fr)_7.5rem_4.5rem_minmax(0,1.2fr)_4rem] md:items-center md:gap-4 md:border-0 md:bg-transparent md:px-4 md:py-3 md:transition-colors md:hover:bg-paper"
+                className="border border-linen bg-paper px-4 py-3 md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,1.1fr)_7.5rem_4.5rem_minmax(0,1.2fr)_7rem] md:items-center md:gap-4 md:border-0 md:bg-transparent md:px-4 md:py-3 md:transition-colors md:hover:bg-paper"
               >
                 <div className="flex items-start justify-between gap-3 md:block">
-                  <button type="button" onClick={() => setEditing(g)} aria-label={`Edit ${g.fullName}`} className="min-h-11 min-w-0 flex-1 text-left md:min-h-0">
+                  <button type="button" onClick={() => setEditing(g)} aria-label={t('editLabel', { name: g.fullName })} className="min-h-11 min-w-0 flex-1 text-left md:min-h-0">
                     <span className="block truncate font-serif text-xl leading-tight font-medium hover:text-sage">
                       {g.fullName}
                       <span aria-hidden="true" className="ml-1.5 text-sm text-charcoal/50 md:hidden">
@@ -243,30 +262,41 @@ export function GuestManager({
                       </span>
                     </span>
                     <span className="block truncate text-xs text-charcoal/75">
-                      {[g.guestType !== 'Adult' ? g.guestType : null, g.email, g.phone].filter(Boolean).join(' · ')}
+                      {[g.guestType !== 'Adult' ? optionLabel(tOpt, 'guestType', g.guestType) : null, g.email, g.phone].filter(Boolean).join(' · ')}
                     </span>
                     {/* Phones: side, group and table on one line */}
                     <span className="mt-1 block truncate text-sm text-charcoal/80 md:hidden">
-                      {[g.side, g.groupOrFamily, g.tableNumber ? `Table ${g.tableNumber}` : null].filter(Boolean).join(' · ')}
+                      {[optionLabel(tOpt, 'guestSide', g.side), g.groupOrFamily, g.tableNumber ? t('tableN', { table: g.tableNumber }) : null].filter(Boolean).join(' · ')}
                     </span>
                   </button>
                   <RsvpSelect guest={g} onChange={(v) => changeRsvp(g, v)} className="md:hidden" />
                 </div>
                 <p className="hidden text-sm text-charcoal/80 md:block">
-                  {[g.side, g.groupOrFamily].filter(Boolean).join(' · ') || <span className="text-charcoal/50">—</span>}
+                  {[optionLabel(tOpt, 'guestSide', g.side), g.groupOrFamily].filter(Boolean).join(' · ') || <span className="text-charcoal/50">—</span>}
                 </p>
                 <RsvpSelect guest={g} onChange={(v) => changeRsvp(g, v)} className="hidden md:block" />
                 <p className="hidden text-sm md:block">{g.tableNumber || <span className="text-charcoal/50">—</span>}</p>
                 {(g.dietaryRestrictions || g.needsAccommodation) && (
                   <div className="mt-2 flex flex-wrap gap-1.5 md:mt-0">
                     {g.dietaryRestrictions && <span className="rounded-full border border-linen bg-white px-2.5 py-0.5 text-xs">{g.dietaryRestrictions}</span>}
-                    {g.needsAccommodation && <span className="rounded-full border border-sage/40 bg-sage-soft px-2.5 py-0.5 text-xs text-sage-dark">Needs room</span>}
+                    {g.needsAccommodation && <span className="rounded-full border border-sage/40 bg-sage-soft px-2.5 py-0.5 text-xs text-sage-dark">{t('needsRoom')}</span>}
                   </div>
                 )}
                 {!(g.dietaryRestrictions || g.needsAccommodation) && <span className="hidden md:block" />}
-                <div className="hidden text-right md:block">
-                  <button type="button" onClick={() => setEditing(g)} tabIndex={-1} aria-hidden="true" className="min-h-11 px-2 text-xs font-medium tracking-[0.12em] text-sage uppercase hover:text-gold">
-                    Edit
+                <div className="mt-2 flex justify-end gap-1 md:mt-0">
+                  {g.slug && (
+                    <button
+                      type="button"
+                      onClick={() => copyInviteLink(g)}
+                      aria-label={t('copyLabel', { name: g.fullName })}
+                      title={t('copyTitle')}
+                      className="min-h-11 px-2 text-xs font-medium tracking-[0.12em] text-sage uppercase hover:text-gold"
+                    >
+                      {t('link')}
+                    </button>
+                  )}
+                  <button type="button" onClick={() => setEditing(g)} tabIndex={-1} aria-hidden="true" className="hidden min-h-11 px-2 text-xs font-medium tracking-[0.12em] text-sage uppercase hover:text-gold md:inline-block">
+                    {t('edit')}
                   </button>
                 </div>
               </motion.li>
@@ -279,8 +309,8 @@ export function GuestManager({
         open={editing !== null}
         onClose={() => setEditing(null)}
         size="lg"
-        title={editing === 'new' ? 'Add a guest' : editing ? `Edit ${editing.fullName}` : ''}
-        description={editing === 'new' ? 'Only the name is required. Everything else can be filled in later.' : undefined}
+        title={editing === 'new' ? t('addTitle') : editing ? t('editTitle', { name: editing.fullName }) : ''}
+        description={editing === 'new' ? t('addDescription') : undefined}
       >
         {editing !== null && (
           <GuestForm
@@ -319,16 +349,18 @@ export function GuestManager({
 }
 
 function RsvpSelect({ guest, onChange, className = '' }: { guest: GuestRow; onChange: (v: string) => void; className?: string }) {
+  const t = useTranslations('Guests')
+  const tOpt = useTranslations('Options')
   return (
     <select
-      aria-label={`RSVP for ${guest.fullName}`}
+      aria-label={t('rsvpFor', { name: guest.fullName })}
       value={guest.rsvpStatus}
       onChange={(e) => onChange(e.target.value)}
       className={`min-h-9 shrink-0 cursor-pointer border px-2.5 py-1 text-xs font-medium tracking-wide uppercase transition-colors ${RSVP_STYLE[guest.rsvpStatus] ?? ''} ${className}`}
     >
       {RSVP_STATUSES.map((s) => (
         <option key={s} value={s} className="bg-white text-charcoal normal-case">
-          {s}
+          {optionLabel(tOpt, 'rsvpStatus', s)}
         </option>
       ))}
     </select>
@@ -348,6 +380,7 @@ function GuestForm({
   onSaved: (message: string, keepOpen: boolean) => void
   onDelete?: () => void
 }) {
+  const t = useTranslations('Guests')
   const [formKey, setFormKey] = useState(0)
   const [needsRoom, setNeedsRoom] = useState(guest?.needsAccommodation ?? false)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -375,39 +408,39 @@ function GuestForm({
         </p>
       )}
 
-      <Field name="fullName" label="Full name *" defaultValue={guest?.fullName} error={err('fullName')} autoComplete="off" data-autofocus autoFocus={formKey > 0} />
+      <Field name="fullName" label={t('fullName')} defaultValue={guest?.fullName} error={err('fullName')} autoComplete="off" data-autofocus autoFocus={formKey > 0} />
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field name="email" label="Email" type="email" inputMode="email" defaultValue={guest?.email} error={err('email')} />
-        <Field name="phone" label="Phone" type="tel" inputMode="tel" defaultValue={guest?.phone} error={err('phone')} />
+        <Field name="email" label={t('email')} type="email" inputMode="email" defaultValue={guest?.email} error={err('email')} />
+        <Field name="phone" label={t('phone')} type="tel" inputMode="tel" defaultValue={guest?.phone} error={err('phone')} />
       </div>
       <div className="grid gap-4 sm:grid-cols-3">
-        <Select name="side" label="Side" options={GUEST_SIDES} defaultValue={guest?.side} placeholder="—" />
-        <Select name="guestType" label="Guest type" options={GUEST_TYPES} defaultValue={guest?.guestType ?? 'Adult'} />
-        <Select name="rsvpStatus" label="RSVP" options={RSVP_STATUSES} defaultValue={guest?.rsvpStatus ?? 'Pending'} />
+        <Select name="side" label={t('side')} options={GUEST_SIDES} group="guestSide" defaultValue={guest?.side} placeholder="—" />
+        <Select name="guestType" label={t('guestType')} options={GUEST_TYPES} group="guestType" defaultValue={guest?.guestType ?? 'Adult'} />
+        <Select name="rsvpStatus" label={t('rsvp')} options={RSVP_STATUSES} group="rsvpStatus" defaultValue={guest?.rsvpStatus ?? 'Pending'} />
       </div>
       <div className="grid gap-4 sm:grid-cols-[1fr_8rem]">
-        <Field name="groupOrFamily" label="Group / family" placeholder="Ivanov family" defaultValue={guest?.groupOrFamily} />
-        <Field name="tableNumber" label="Table" defaultValue={guest?.tableNumber} />
+        <Field name="groupOrFamily" label={t('group')} placeholder={t('groupPlaceholder')} defaultValue={guest?.groupOrFamily} />
+        <Field name="tableNumber" label={t('table')} defaultValue={guest?.tableNumber} />
       </div>
-      <Field name="dietaryRestrictions" label="Dietary needs" placeholder="Vegetarian, nut allergy…" defaultValue={guest?.dietaryRestrictions} />
+      <Field name="dietaryRestrictions" label={t('dietary')} placeholder={t('dietaryPlaceholder')} defaultValue={guest?.dietaryRestrictions} />
 
       <div className="border border-linen bg-white p-4">
         <label className="flex min-h-11 cursor-pointer items-center gap-3">
           <input type="checkbox" name="needsAccommodation" checked={needsRoom} onChange={(e) => setNeedsRoom(e.target.checked)} className="size-5 accent-sage" />
-          <span className="text-sm font-medium">Needs accommodation</span>
+          <span className="text-sm font-medium">{t('needsAccommodation')}</span>
         </label>
         <AnimatePresence initial={false}>
           {needsRoom && venues.length > 0 && (
             <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
               <div className="pt-3">
-                <Select name="assignedHotel" label="Assigned hotel / venue" options={venues.map((v) => ({ value: String(v.id), label: v.name }))} defaultValue={guest?.assignedHotel ? String(guest.assignedHotel) : null} placeholder="Not assigned yet" />
+                <Select name="assignedHotel" label={t('hotel')} options={venues.map((v) => ({ value: String(v.id), label: v.name }))} defaultValue={guest?.assignedHotel ? String(guest.assignedHotel) : null} placeholder={t('hotelPlaceholder')} />
               </div>
             </motion.div>
           )}
         </AnimatePresence>
       </div>
 
-      <Field name="songRequest" label="Song request" defaultValue={guest?.songRequest} />
+      <Field name="songRequest" label={t('song')} defaultValue={guest?.songRequest} />
 
       <div className="flex flex-col-reverse gap-3 border-t border-linen pt-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -415,21 +448,21 @@ function GuestForm({
             (confirmDelete ? (
               <span className="flex items-center gap-2">
                 <button type="button" onClick={onDelete} className="min-h-11 bg-red-800 px-4 text-xs tracking-[0.12em] text-white uppercase hover:bg-red-900">
-                  Yes, remove guest
+                  {t('confirmRemove')}
                 </button>
                 <button type="button" onClick={() => setConfirmDelete(false)} className="min-h-11 px-3 text-sm hover:underline">
-                  Cancel
+                  {t('cancel')}
                 </button>
               </span>
             ) : (
               <button type="button" onClick={() => setConfirmDelete(true)} className="min-h-11 text-xs font-medium tracking-[0.12em] text-red-800 uppercase hover:underline">
-                Remove guest
+                {t('remove')}
               </button>
             ))}
         </div>
         <div className="flex flex-col gap-3 sm:flex-row">
-          {!guest && <Submit intent="another" label="Save & add another" className={btnSecondary} />}
-          <Submit intent="close" label={guest ? 'Save changes' : 'Save guest'} className={btnPrimary} />
+          {!guest && <Submit intent="another" label={t('saveAnother')} className={btnSecondary} />}
+          <Submit intent="close" label={guest ? t('saveChanges') : t('save')} className={btnPrimary} />
         </div>
       </div>
     </form>
@@ -437,11 +470,12 @@ function GuestForm({
 }
 
 function Submit({ intent, label, className }: { intent: string; label: string; className: string }) {
+  const t = useTranslations('Guests')
   const { pending, data } = useFormStatus()
   const mine = pending && data?.get('intent') === intent
   return (
     <button type="submit" name="intent" value={intent} disabled={pending} className={className}>
-      {mine ? 'Saving…' : label}
+      {mine ? t('saving') : label}
     </button>
   )
 }
@@ -472,15 +506,18 @@ function Select({
   name,
   label,
   options,
+  group,
   defaultValue,
   placeholder,
 }: {
   name: string
   label: string
   options: readonly string[] | { value: string; label: string }[]
+  group?: OptionGroup
   defaultValue?: string | null
   placeholder?: string
 }) {
+  const tOpt = useTranslations('Options')
   return (
     <div>
       <label htmlFor={`g-${name}`} className={labelCls}>
@@ -488,7 +525,7 @@ function Select({
       </label>
       <select id={`g-${name}`} name={name} defaultValue={defaultValue ?? ''} className={inputCls}>
         {placeholder !== undefined && <option value="">{placeholder}</option>}
-        {options.map((o) => (typeof o === 'string' ? <option key={o}>{o}</option> : <option key={o.value} value={o.value}>{o.label}</option>))}
+        {options.map((o) => (typeof o === 'string' ? <option key={o} value={o}>{group ? optionLabel(tOpt, group, o) : o}</option> : <option key={o.value} value={o.value}>{o.label}</option>))}
       </select>
     </div>
   )

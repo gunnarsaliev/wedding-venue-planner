@@ -1,17 +1,14 @@
 'use client'
 
 import { AnimatePresence, motion } from 'motion/react'
+import { useLocale, useTranslations } from 'next-intl'
 import { useMemo, useOptimistic, useState, useTransition } from 'react'
 
 import { AnimatedNumber, EASE_OUT, ProgressBar } from '@/components/motion'
 
-import {
-  TASK_CATEGORIES,
-  TASK_STATUSES,
-  TASK_STATUS_LABELS,
-  TIMELINE_PHASES,
-  type TaskStatus,
-} from '@/lib/constants'
+import { INTL_LOCALE } from '@/i18n/locales'
+import { optionLabel } from '@/i18n/options'
+import { TASK_CATEGORIES, TASK_STATUSES, TIMELINE_PHASES, type TaskStatus } from '@/lib/constants'
 
 import { setTaskStatusAction, toggleSubtaskAction } from './actions'
 
@@ -39,6 +36,10 @@ const STATUS_STYLE: Record<TaskStatus, string> = {
 
 /** Vendors only receive tasks assigned to them; access control enforces edits server-side. */
 export function TaskManager({ tasks, currentUserId }: { tasks: TaskRow[]; currentUserId: number }) {
+  const tm = useTranslations('Tasks')
+  const to = useTranslations('Options')
+  const locale = useLocale()
+  const statusLabel = (s: TaskStatus) => optionLabel(to, 'taskStatus', s)
   const [category, setCategory] = useState('')
   const [phase, setPhase] = useState('')
   const [status, setStatus] = useState('')
@@ -79,7 +80,7 @@ export function TaskManager({ tasks, currentUserId }: { tasks: TaskRow[]; curren
     startTransition(async () => {
       applyPatch(patch)
       const res = await fn()
-      setError(res.ok ? null : (res.error ?? 'Something went wrong'))
+      setError(res.ok ? null : (res.error ?? tm('error')))
     })
 
   const selectCls =
@@ -91,12 +92,12 @@ export function TaskManager({ tasks, currentUserId }: { tasks: TaskRow[]; curren
       <div className="flex items-end justify-between gap-4">
         <div>
           <p className="text-[11px] font-medium tracking-[0.25em] text-sage uppercase">
-            Overall readiness
+            {tm('readiness')}
           </p>
           <p className="font-serif text-3xl font-medium">
             <AnimatedNumber value={pct} suffix="%" />{' '}
             <span className="text-base text-charcoal/75 italic">
-              · {done} of {optimistic.length} tasks done
+              {tm('doneOf', { done, total: optimistic.length })}
             </span>
           </p>
         </div>
@@ -105,42 +106,46 @@ export function TaskManager({ tasks, currentUserId }: { tasks: TaskRow[]; curren
         value={pct}
         className="mt-3 h-2 bg-linen"
         barClassName="bg-gradient-to-r from-sage to-gold"
-        label="Tasks complete"
+        label={tm('complete')}
       />
 
       <div className="-mx-5 mt-6 flex snap-x items-center gap-2 overflow-x-auto px-5 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
         <select
-          aria-label="Filter by category"
+          aria-label={tm('filterCategory')}
           value={category}
           onChange={(e) => setCategory(e.target.value)}
           className={selectCls}
         >
-          <option value="">All categories</option>
+          <option value="">{tm('allCategories')}</option>
           {TASK_CATEGORIES.map((c) => (
-            <option key={c}>{c}</option>
+            <option key={c} value={c}>
+              {optionLabel(to, 'taskCategory', c)}
+            </option>
           ))}
         </select>
         <select
-          aria-label="Filter by timeline phase"
+          aria-label={tm('filterPhase')}
           value={phase}
           onChange={(e) => setPhase(e.target.value)}
           className={selectCls}
         >
-          <option value="">All phases</option>
+          <option value="">{tm('allPhases')}</option>
           {TIMELINE_PHASES.map((p) => (
-            <option key={p}>{p}</option>
+            <option key={p} value={p}>
+              {optionLabel(to, 'timelinePhase', p)}
+            </option>
           ))}
         </select>
         <select
-          aria-label="Filter by status"
+          aria-label={tm('filterStatus')}
           value={status}
           onChange={(e) => setStatus(e.target.value)}
           className={selectCls}
         >
-          <option value="">Any status</option>
+          <option value="">{tm('anyStatus')}</option>
           {TASK_STATUSES.map((s) => (
             <option key={s} value={s}>
-              {TASK_STATUS_LABELS[s]}
+              {statusLabel(s)}
             </option>
           ))}
         </select>
@@ -150,7 +155,7 @@ export function TaskManager({ tasks, currentUserId }: { tasks: TaskRow[]; curren
           onClick={() => setMine((m) => !m)}
           className={`min-h-11 shrink-0 snap-start border px-4 py-2 text-sm transition ${mine ? 'border-sage bg-sage text-ivory' : 'border-charcoal/20 bg-white hover:border-gold/60'}`}
         >
-          My Tasks
+          {tm('myTasks')}
         </button>
       </div>
 
@@ -163,7 +168,7 @@ export function TaskManager({ tasks, currentUserId }: { tasks: TaskRow[]; curren
       <motion.ul layout className="mt-5 divide-y divide-linen border-y border-linen">
         {filtered.length === 0 && (
           <li className="py-8 text-center text-sm text-charcoal/75">
-            No tasks match these filters.
+            {tm('noMatch')}
           </li>
         )}
         <AnimatePresence initial={false}>
@@ -191,9 +196,7 @@ export function TaskManager({ tasks, currentUserId }: { tasks: TaskRow[]; curren
                       )
                     }
                     aria-label={
-                      t.status === 'done'
-                        ? `Mark "${t.title}" as not done`
-                        : `Mark "${t.title}" as done`
+                      t.status === 'done' ? tm('markNotDone', { title: t.title }) : tm('markDone', { title: t.title })
                     }
                     className="group -ml-2.5 flex size-11 shrink-0 items-center justify-center"
                   >
@@ -241,21 +244,19 @@ export function TaskManager({ tasks, currentUserId }: { tasks: TaskRow[]; curren
                       {t.title}
                     </span>
                     <span className="block truncate text-xs text-charcoal/70">
-                      {[t.category, t.timelinePhase].filter(Boolean).join(' · ')}
+                      {[optionLabel(to, 'taskCategory', t.category), optionLabel(to, 'timelinePhase', t.timelinePhase)].filter(Boolean).join(' · ')}
                       {t.subtasks.length > 0 && ` · ${subDone}/${t.subtasks.length}`}
                       {t.dueDate && (
                         <span className={overdue ? 'text-red-800' : ''}>
-                          {' · due '}
-                          {new Date(t.dueDate).toLocaleDateString('en-GB', {
-                            day: 'numeric',
-                            month: 'short',
+                          {tm('due', {
+                            date: new Date(t.dueDate).toLocaleDateString(INTL_LOCALE[locale], { day: 'numeric', month: 'short' }),
                           })}
                         </span>
                       )}
                     </span>
                   </button>
                   <select
-                    aria-label={`Status for ${t.title}`}
+                    aria-label={tm('statusFor', { title: t.title })}
                     value={t.status}
                     onChange={(e) => {
                       const s = e.target.value as TaskStatus
@@ -267,7 +268,7 @@ export function TaskManager({ tasks, currentUserId }: { tasks: TaskRow[]; curren
                   >
                     {TASK_STATUSES.map((s) => (
                       <option key={s} value={s} className="bg-white text-charcoal">
-                        {TASK_STATUS_LABELS[s]}
+                        {statusLabel(s)}
                       </option>
                     ))}
                   </select>
@@ -285,7 +286,7 @@ export function TaskManager({ tasks, currentUserId }: { tasks: TaskRow[]; curren
                       className="overflow-hidden"
                     >
                       <label className="mt-2 ml-9 flex items-center gap-3 text-sm sm:hidden">
-                        <span className="text-charcoal/75">Status</span>
+                        <span className="text-charcoal/75">{tm('status')}</span>
                         <select
                           value={t.status}
                           onChange={(e) => {
@@ -298,14 +299,14 @@ export function TaskManager({ tasks, currentUserId }: { tasks: TaskRow[]; curren
                         >
                           {TASK_STATUSES.map((s) => (
                             <option key={s} value={s} className="bg-white text-charcoal">
-                              {TASK_STATUS_LABELS[s]}
+                              {statusLabel(s)}
                             </option>
                           ))}
                         </select>
                       </label>
                       {t.subtasks.length === 0 && (
                         <p className="mt-2 mb-2 ml-9 hidden text-sm text-charcoal/75 sm:block">
-                          No subtasks.
+                          {tm('noSubtasks')}
                         </p>
                       )}
                       {t.subtasks.length > 0 && (

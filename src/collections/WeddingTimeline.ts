@@ -2,6 +2,7 @@ import type { CollectionConfig } from 'payload'
 
 import { assignDefaultWedding, workspaceCollectionAccess } from '../access/workspaceAccess'
 import { weddingField } from '../fields/wedding'
+import { revalidateTimelineAfterChange, revalidateTimelineAfterDelete } from '../lib/cache/hooks'
 import { TIMELINE_AUDIENCES } from '../lib/constants'
 
 export const WeddingTimeline: CollectionConfig = {
@@ -14,7 +15,11 @@ export const WeddingTimeline: CollectionConfig = {
   },
   defaultSort: 'timeSlot',
   access: workspaceCollectionAccess(),
-  hooks: { beforeValidate: [assignDefaultWedding] },
+  hooks: {
+    beforeValidate: [assignDefaultWedding],
+    afterChange: [revalidateTimelineAfterChange],
+    afterDelete: [revalidateTimelineAfterDelete],
+  },
   fields: [
     weddingField(),
     {

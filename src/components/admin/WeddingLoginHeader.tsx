@@ -1,6 +1,22 @@
+import type { ServerProps } from 'payload'
 import React from 'react'
 
-export const WeddingLoginHeader: React.FC = () => {
+const COPY = {
+  en: {
+    emblem: 'Two interlocking rings framed by olive sprigs',
+    eyebrow: 'Wedding Planning Portal',
+    welcome: 'Welcome back. Couples planning their day and wedding planning agencies managing many celebrations can sign in here.',
+  },
+  bg: {
+    emblem: 'Две преплетени халки, обрамчени от маслинови клонки',
+    eyebrow: 'Портал за планиране на сватби',
+    welcome: 'Добре дошли отново. Тук влизат двойките, които планират своя ден, и агенциите, които организират много сватби.',
+  },
+}
+
+/** Payload passes server props (including the admin `i18n`) to `beforeLogin` components. */
+export const WeddingLoginHeader: React.FC<Partial<ServerProps>> = ({ i18n }) => {
+  const copy = i18n?.language === 'bg' ? COPY.bg : COPY.en
   return (
     <div className="wedding-login-header">
       <svg
@@ -9,7 +25,7 @@ export const WeddingLoginHeader: React.FC = () => {
         width="120"
         height="80"
         role="img"
-        aria-label="Two interlocking rings framed by olive sprigs"
+        aria-label={copy.emblem}
       >
         <g fill="none" strokeLinecap="round" strokeLinejoin="round">
           {/* Left sprig */}
@@ -29,13 +45,10 @@ export const WeddingLoginHeader: React.FC = () => {
           <path d="M66 25 l3 -4 l3 4 l-3 3z" fill="#B59A6B" fillOpacity="0.35" stroke="#B59A6B" strokeWidth="1" />
         </g>
       </svg>
-      <p className="wedding-login-header__eyebrow">Wedding Planning Portal</p>
+      <p className="wedding-login-header__eyebrow">{copy.eyebrow}</p>
       <h1 className="wedding-login-header__title">Vows &amp; Venues</h1>
       <div className="wedding-login-header__rule" aria-hidden="true" />
-      <p className="wedding-login-header__subtitle">
-        Welcome back. Couples planning their day and wedding planning agencies managing
-        many celebrations can sign in here.
-      </p>
+      <p className="wedding-login-header__subtitle">{copy.welcome}</p>
     </div>
   )
 }

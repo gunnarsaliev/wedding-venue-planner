@@ -65,8 +65,9 @@ export function summarizeFinances(items: BudgetItem[]): FinanceSummary {
   }
 }
 
-export function formatMoney(amount: number, currency: string | null | undefined = 'EUR'): string {
-  return new Intl.NumberFormat('en-GB', {
+/** `intlLocale` is a BCP 47 tag, e.g. INTL_LOCALE[locale] ('en-GB', 'bg-BG'). */
+export function formatMoney(amount: number, currency: string | null | undefined = 'EUR', intlLocale = 'en-GB'): string {
+  return new Intl.NumberFormat(intlLocale, {
     style: 'currency',
     currency: currency || 'EUR',
     maximumFractionDigits: 0,

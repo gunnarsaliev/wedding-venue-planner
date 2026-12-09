@@ -5,7 +5,10 @@
  * "reduce motion" setting through <MotionProvider> (reducedMotion="user").
  */
 import { animate, motion, MotionConfig, stagger, useInView, useMotionValue, useReducedMotion, useTransform, type Variants } from 'motion/react'
+import { useLocale } from 'next-intl'
 import React, { useEffect, useRef } from 'react'
+
+import { INTL_LOCALE } from '@/i18n/locales'
 
 export const EASE_OUT = [0.22, 1, 0.36, 1] as const
 
@@ -137,14 +140,15 @@ export function AnimatedNumber({
   suffix?: string
   className?: string
 }) {
+  const locale = useLocale()
   const ref = useRef<HTMLSpanElement>(null)
   const inView = useInView(ref, { once: true })
   const reduceMotion = useReducedMotion()
   // Starts at the real value so server HTML, screen readers and no-JS visitors get correct numbers
   const mv = useMotionValue(value)
   const fmt = currency
-    ? new Intl.NumberFormat('en-GB', { style: 'currency', currency, maximumFractionDigits: 0 })
-    : new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 })
+    ? new Intl.NumberFormat(INTL_LOCALE[locale], { style: 'currency', currency, maximumFractionDigits: 0 })
+    : new Intl.NumberFormat(INTL_LOCALE[locale], { maximumFractionDigits: 0 })
   const text = useTransform(mv, (v) => `${fmt.format(Math.round(v))}${suffix}`)
 
   // Numbers that start off-screen count up from zero when scrolled to;

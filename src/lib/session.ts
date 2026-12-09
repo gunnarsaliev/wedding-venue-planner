@@ -1,11 +1,13 @@
 import 'server-only'
 
 import config from '@payload-config'
+import { unstable_cache } from 'next/cache'
 import { cookies, headers } from 'next/headers'
 import { getPayload, type Payload } from 'payload'
 import { cache } from 'react'
 
 import { appUser, isSuperAdmin, weddingMembershipWhere } from '@/access/workspaceAccess'
+import { cacheTags } from '@/lib/cache/tags'
 import type { User, Wedding } from '@/payload-types'
 
 export const ACTIVE_WEDDING_COOKIE = 'vv-active-wedding'
@@ -23,18 +25,30 @@ export const getCurrentUser = cache(async (): Promise<User | null> => {
   }
 })
 
-/** All weddings the user can work on, most recently updated first. */
+/**
+ * All weddings the user can work on, most recently updated first.
+ * Read by the root layout on every request, so it is cached across requests
+ * (keyed by user + admin flag) and expired whenever any wedding changes.
+ */
 export const getUserWeddings = cache(async (user: User): Promise<Wedding[]> => {
-  const payload = await getPayloadClient()
-  const { docs } = await payload.find({
-    collection: 'weddings',
-    where: isSuperAdmin(user) ? undefined : weddingMembershipWhere(user.id),
-    sort: '-updatedAt',
-    depth: 0,
-    limit: 200,
-    overrideAccess: true,
-  })
-  return docs
+  const superAdmin = isSuperAdmin(user)
+  return unstable_cache(
+    async () => {
+      const payload = await getPayloadClient()
+      const { docs } = await payload.find({
+        collection: 'weddings',
+        where: superAdmin ? undefined : weddingMembershipWhere(user.id),
+        sort: '-updatedAt',
+        depth: 0,
+        limit: 200,
+        pagination: false,
+        overrideAccess: true,
+      })
+      return docs
+    },
+    ['user-weddings', String(user.id), superAdmin ? 'all' : 'member'],
+    { tags: [cacheTags.weddings], revalidate: 300 },
+  )()
 })
 
 /**

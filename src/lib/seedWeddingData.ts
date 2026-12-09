@@ -10,6 +10,8 @@ import {
   type TaskCategory,
   type TimelinePhase,
 } from './constants'
+import type { Locale } from '../i18n/locales'
+import { SEED_BG } from './seedWeddingData.bg'
 
 /* ------------------------------------------------------------------ */
 /* Task checklist template                                             */
@@ -96,10 +98,19 @@ type SeedArgs = {
   weddingDate?: string | null
   priorities?: string[] | null
   req?: PayloadRequest
+  /** Language of the seeded free text (titles, subtasks); select values stay English. */
+  locale?: Locale
 }
 
+/** Seed text in the wedding's language (falls back to English). */
+const tr = (text: string, locale: Locale = 'en') => (locale === 'bg' ? (SEED_BG[text] ?? text) : text)
+
+/** Already seeded in either language? (keeps re-runs idempotent after a language switch) */
+const seeded = (have: Set<string> | Map<string, unknown>, text: string) =>
+  have.has(text.toLowerCase()) || have.has(tr(text, 'bg').toLowerCase())
+
 /** Creates the categorized checklist; skips titles that already exist (idempotent). */
-export async function seedWeddingTasks({ payload, weddingId, weddingDate, priorities, req }: SeedArgs) {
+export async function seedWeddingTasks({ payload, weddingId, weddingDate, priorities, req, locale }: SeedArgs) {
   const selected = new Set(priorities ?? [])
   const existing = await payload.find({
     collection: 'tasks',
@@ -115,7 +126,7 @@ export async function seedWeddingTasks({ payload, weddingId, weddingDate, priori
 
   let created = 0
   for (const t of TASK_TEMPLATES) {
-    if (have.has(t.title.toLowerCase())) continue
+    if (seeded(have, t.title)) continue
     if (t.requires && !t.requires.some((p) => selected.has(p))) continue
     // Pro decorators need an extra subtask
     const subtasks =
@@ -126,12 +137,12 @@ export async function seedWeddingTasks({ payload, weddingId, weddingDate, priori
       collection: 'tasks',
       data: {
         wedding: weddingId,
-        title: t.title,
+        title: tr(t.title, locale),
         category: t.category,
         timelinePhase: t.phase,
         status: 'todo',
         dueDate: dueDateFor(weddingDate, t.daysBefore),
-        subtasks: subtasks.map((label) => ({ label, done: false })),
+        subtasks: subtasks.map((label) => ({ label: tr(label, locale), done: false })),
       },
       overrideAccess: true,
       req,
@@ -142,7 +153,7 @@ export async function seedWeddingTasks({ payload, weddingId, weddingDate, priori
 }
 
 /** Seeds the starter day-of run-of-show; skips titles that already exist. */
-export async function seedWeddingTimeline({ payload, weddingId, priorities, req }: SeedArgs) {
+export async function seedWeddingTimeline({ payload, weddingId, priorities, req, locale }: SeedArgs) {
   const selected = new Set(priorities ?? [])
   const existing = await payload.find({
     collection: 'wedding-timeline',
@@ -161,14 +172,14 @@ export async function seedWeddingTimeline({ payload, weddingId, priorities, req 
     if (title === 'Civil Ceremony' && selected.has('church_ceremony') && !selected.has('civil_ceremony')) {
       title = 'Church Ceremony'
     }
-    if (have.has(title.toLowerCase())) continue
+    if (seeded(have, title)) continue
     await payload.create({
       collection: 'wedding-timeline',
       data: {
         wedding: weddingId,
         timeSlot: item.timeSlot,
-        title,
-        locationArea: item.locationArea,
+        title: tr(title, locale),
+        locationArea: tr(item.locationArea, locale),
         audience: 'Public Guest Program',
       },
       overrideAccess: true,
@@ -190,6 +201,7 @@ export async function seedWeddingBudget({
   funding,
   targets,
   req,
+  locale,
 }: SeedArgs & { funding: FundingInput; targets: CategoryTargets }) {
   const existing = await payload.find({
     collection: 'budget-items',
@@ -206,7 +218,7 @@ export async function seedWeddingBudget({
   for (const { key, source } of ONBOARDING_FUNDING_SOURCES) {
     const pledged = funding[key] ?? 0
     if (pledged <= 0) continue
-    const title = `Contribution — ${source}`
+    const title = `${tr('Contribution', locale)} — ${tr(source, locale)}`
     const data = {
       wedding: weddingId,
       title,
@@ -215,15 +227,15 @@ export async function seedWeddingBudget({
       fundingStatus: 'Pledged' as const,
       pledgedAmount: pledged,
     }
-    const id = byTitle.get(title.toLowerCase())
+    const id = byTitle.get(title.toLowerCase()) ?? byTitle.get(`Contribution — ${source}`.toLowerCase())
     if (id) await payload.update({ collection: 'budget-items', id, data, overrideAccess: true, req })
     else await payload.create({ collection: 'budget-items', data, overrideAccess: true, req })
   }
 
   for (const category of EXPENSE_CATEGORIES) {
-    const title = category
+    const title = tr(category, locale)
     const estimate = targets[category] ?? 0
-    const id = byTitle.get(title.toLowerCase())
+    const id = byTitle.get(title.toLowerCase()) ?? byTitle.get(category.toLowerCase())
     if (id) {
       if (estimate > 0) {
         await payload.update({ collection: 'budget-items', id, data: { estimatedCost: estimate }, overrideAccess: true, req })

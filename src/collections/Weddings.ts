@@ -1,6 +1,7 @@
 import type { Access, CollectionConfig } from 'payload'
 
 import { appUser, isSuperAdmin, weddingMembershipWhere } from '../access/workspaceAccess'
+import { revalidateWeddingAfterChange, revalidateWeddingAfterDelete } from '../lib/cache/hooks'
 import { CURRENCIES, PRIORITIES } from '../lib/constants'
 import { relId } from '../lib/relation'
 import { slugify } from '../lib/slugify'
@@ -46,6 +47,8 @@ export const Weddings: CollectionConfig = {
     delete: deleteWeddings,
   },
   hooks: {
+    afterChange: [revalidateWeddingAfterChange],
+    afterDelete: [revalidateWeddingAfterDelete],
     // Remove the workspace's child records first (their `wedding` link is required)
     beforeDelete: [
       async ({ id, req }) => {

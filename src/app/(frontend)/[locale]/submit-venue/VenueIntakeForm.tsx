@@ -1,8 +1,10 @@
 'use client'
 
+import { useTranslations } from 'next-intl'
 import React, { useActionState, useEffect, useRef, useState } from 'react'
 import { useFormStatus } from 'react-dom'
 
+import { optionLabel } from '@/i18n/options'
 import { VENUE_TYPES } from '@/lib/venue-options'
 
 import { submitVenue } from './actions'
@@ -24,6 +26,8 @@ type Ctx = {
 const FormCtx = React.createContext<Ctx>({ values: {}, errors: {} })
 
 function IntakeForm({ slug, onReset }: { slug: string; onReset: () => void }) {
+  const t = useTranslations('VenueIntake')
+  const tOpt = useTranslations('Options')
   const [state, formAction] = useActionState(submitVenue.bind(null, slug), initialState)
   const summaryRef = useRef<HTMLDivElement>(null)
 
@@ -68,106 +72,106 @@ function IntakeForm({ slug, onReset }: { slug: string; onReset: () => void }) {
           </label>
         </div>
 
-        <Section number="01" title="Contact & Capacity">
-          <TextField name="name" label="Venue name" required autoComplete="organization" />
+        <Section number="01" title={t('sections.contact')}>
+          <TextField name="name" label={t('fields.name')} required autoComplete="organization" />
           <div className="grid gap-6 sm:grid-cols-2">
-            <SelectField name="venueType" label="Venue type" required options={VENUE_TYPES} />
-            <TextField name="city" label="City" required autoComplete="address-level2" />
+            <SelectField name="venueType" label={t('fields.venueType')} required options={VENUE_TYPES.map((v) => ({ value: v, label: optionLabel(tOpt, 'venueType', v) }))} />
+            <TextField name="city" label={t('fields.city')} required autoComplete="address-level2" />
           </div>
-          <TextField name="address" label="Address" autoComplete="street-address" />
+          <TextField name="address" label={t('fields.address')} autoComplete="street-address" />
           <TextField
             name="website"
-            label="Website"
+            label={t('fields.website')}
             type="url"
             inputMode="url"
             placeholder="www.venue.com"
           />
           <div className="grid gap-6 sm:grid-cols-3">
-            <TextField name="contactName" label="Contact person" autoComplete="name" />
-            <TextField name="contactEmail" label="Contact email" type="email" autoComplete="email" />
-            <TextField name="contactPhone" label="Contact phone" type="tel" autoComplete="tel" />
+            <TextField name="contactName" label={t('fields.contactName')} autoComplete="name" />
+            <TextField name="contactEmail" label={t('fields.contactEmail')} type="email" autoComplete="email" />
+            <TextField name="contactPhone" label={t('fields.contactPhone')} type="tel" autoComplete="tel" />
           </div>
           <div className="grid gap-6 sm:grid-cols-2">
-            <TextField name="minGuests" label="Minimum guests" type="number" inputMode="numeric" min={0} />
-            <TextField name="maxGuests" label="Maximum guests" type="number" inputMode="numeric" min={0} />
+            <TextField name="minGuests" label={t('fields.minGuests')} type="number" inputMode="numeric" min={0} />
+            <TextField name="maxGuests" label={t('fields.maxGuests')} type="number" inputMode="numeric" min={0} />
           </div>
           <div className="grid gap-6 sm:grid-cols-2">
             <TextField
               name="pricePerPerson"
-              label="Price per person"
+              label={t('fields.pricePerPerson')}
               type="number"
               inputMode="decimal"
               min={0}
               step="0.01"
-              hint="Average menu/cover price per guest"
+              hint={t('fields.pricePerPersonHint')}
             />
             <TextField
               name="venueRentalFee"
-              label="Venue rental fee"
+              label={t('fields.venueRentalFee')}
               type="number"
               inputMode="decimal"
               min={0}
               step="0.01"
-              hint="Base venue hire fee, if applicable"
+              hint={t('fields.venueRentalFeeHint')}
             />
           </div>
         </Section>
 
-        <Section number="02" title="Cake, Alcohol & Menu Tasting">
-          <Toggle name="hasCakeCuttingFee" label="Is there an extra charge for cake cutting?">
-            <TextField name="cakeCuttingFeeDetails" label="Fee amount or conditions" />
+        <Section number="02" title={t('sections.food')}>
+          <Toggle name="hasCakeCuttingFee" label={t('fields.hasCakeCuttingFee')}>
+            <TextField name="cakeCuttingFeeDetails" label={t('fields.cakeCuttingFeeDetails')} />
           </Toggle>
-          <Toggle name="outsideAlcoholAllowed" label="Is outside alcohol permitted?">
-            <TextField name="corkageFeePerBottle" label="Corkage fee per bottle and rules" />
+          <Toggle name="outsideAlcoholAllowed" label={t('fields.outsideAlcoholAllowed')}>
+            <TextField name="corkageFeePerBottle" label={t('fields.corkageFeePerBottle')} />
           </Toggle>
-          <TextField name="menuTastingTiming" label="When can the menu be tasted?" />
+          <TextField name="menuTastingTiming" label={t('fields.menuTastingTiming')} />
         </Section>
 
-        <Section number="03" title="Ceremony Space & Decoration">
+        <Section number="03" title={t('sections.ceremony')}>
           <Toggle
             name="hasOutdoorCeremonySpace"
-            label="Is there space for an outdoor or off-site ceremony?"
+            label={t('fields.hasOutdoorCeremonySpace')}
           >
-            <TextField name="outdoorCeremonyCost" label="Additional cost for the ceremony space" />
+            <TextField name="outdoorCeremonyCost" label={t('fields.outdoorCeremonyCost')} />
           </Toggle>
-          <Toggle name="decorationIncluded" label="Is decoration included?">
-            <TextAreaField name="decorationDetails" label="What decoration is included?" />
+          <Toggle name="decorationIncluded" label={t('fields.decorationIncluded')}>
+            <TextAreaField name="decorationDetails" label={t('fields.decorationDetails')} />
           </Toggle>
           <Toggle
             name="worksWithProDecorators"
-            label="Do you work with professional decoration companies?"
+            label={t('fields.worksWithProDecorators')}
           >
-            <TextAreaField name="decoratorNotes" label="Preferred decorators or rules" />
+            <TextAreaField name="decoratorNotes" label={t('fields.decoratorNotes')} />
           </Toggle>
         </Section>
 
-        <Section number="04" title="Contracts, Planning & Deadlines">
-          <Toggle name="contractSigned" label="Has a contract been signed?" />
+        <Section number="04" title={t('sections.contracts')}>
+          <Toggle name="contractSigned" label={t('fields.contractSigned')} />
           <TextAreaField
             name="contractNotes"
-            label="Contract terms, deposit & cancellation notes"
+            label={t('fields.contractNotes')}
           />
           <TextAreaField
             name="communicationMethod"
-            label="How is communication handled during the planning phase?"
-            hint="E.g. dedicated coordinator, email, WhatsApp, scheduled check-ins"
+            label={t('fields.communicationMethod')}
+            hint={t('fields.communicationMethodHint')}
           />
           <TextField
             name="finalGuestCountDeadline"
-            label="By when must the final guest count be provided?"
-            placeholder="E.g. 14 days before the event"
+            label={t('fields.finalGuestCountDeadline')}
+            placeholder={t('fields.finalGuestCountDeadlinePlaceholder')}
           />
         </Section>
 
-        <Section number="05" title="Check-in & Guest Accommodation">
-          <TextField name="checkInTime" label="At what time can we check in?" placeholder="E.g. 14:00" />
+        <Section number="05" title={t('sections.accommodation')}>
+          <TextField name="checkInTime" label={t('fields.checkInTime')} placeholder={t('fields.checkInTimePlaceholder')} />
           <Toggle
             name="hasGuestAccommodationDiscount"
-            label="Is there an accommodation discount for guests?"
+            label={t('fields.hasGuestAccommodationDiscount')}
           >
             <TextField
               name="accommodationDiscountDetails"
-              label="Discount percentage, room block rules or rates"
+              label={t('fields.accommodationDiscountDetails')}
             />
           </Toggle>
         </Section>
@@ -175,7 +179,7 @@ function IntakeForm({ slug, onReset }: { slug: string; onReset: () => void }) {
         <div className="flex flex-col items-center gap-4 border-t border-linen pt-10">
           <SubmitButton />
           <p className="text-center text-xs text-charcoal/70">
-            Your answers go straight to our planning team.
+            {t('footnote')}
           </p>
         </div>
       </form>
@@ -305,9 +309,10 @@ function SelectField({
 }: {
   name: string
   label: string
-  options: readonly string[]
+  options: { value: string; label: string }[]
   required?: boolean
 }) {
+  const t = useTranslations('VenueIntake')
   const { defaultValue, error, describedBy } = useField(name)
   return (
     <div>
@@ -322,11 +327,11 @@ function SelectField({
         className={`${inputBase} ${error ? inputErr : inputOk} appearance-none bg-[url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none'%3E%3Cpath stroke='%236B7A68' stroke-width='1.5' d='m1 1 5 5 5-5'/%3E%3C/svg%3E")] bg-[length:12px_8px] bg-[right_1rem_center] bg-no-repeat pr-10`}
       >
         <option value="" disabled>
-          Select…
+          {t('select')}
         </option>
         {options.map((o) => (
-          <option key={o} value={o}>
-            {o}
+          <option key={o.value} value={o.value}>
+            {o.label}
           </option>
         ))}
       </select>
@@ -365,6 +370,7 @@ function Toggle({
 }
 
 function SubmitButton() {
+  const t = useTranslations('VenueIntake')
   const { pending } = useFormStatus()
   return (
     <button
@@ -379,12 +385,13 @@ function SubmitButton() {
           className="size-4 animate-spin rounded-full border-2 border-ivory/40 border-t-ivory"
         />
       )}
-      {pending ? 'Sending…' : 'Submit Questionnaire'}
+      {pending ? t('sending') : t('submit')}
     </button>
   )
 }
 
 function Confirmation({ venueName, onReset }: { venueName: string; onReset: () => void }) {
+  const t = useTranslations('VenueIntake')
   return (
     <div
       role="status"
@@ -396,12 +403,14 @@ function Confirmation({ venueName, onReset }: { venueName: string; onReset: () =
           <circle cx="39" cy="22" r="12" />
         </g>
       </svg>
-      <p className="mt-6 text-xs tracking-[0.35em] text-sage uppercase">Thank you</p>
-      <h2 className="mt-3 font-serif text-4xl font-medium">Questionnaire received</h2>
+      <p className="mt-6 text-xs tracking-[0.35em] text-sage uppercase">{t('thankYou')}</p>
+      <h2 className="mt-3 font-serif text-4xl font-medium">{t('received')}</h2>
       <div className="mx-auto my-6 h-px w-12 bg-gold" />
       <p className="mx-auto max-w-md font-serif text-lg leading-relaxed text-charcoal/75">
-        The details for <span className="text-charcoal italic">{venueName}</span> have been
-        shared with our planning team. We’ll be in touch soon.
+        {t.rich('receivedBody', {
+          venue: venueName,
+          em: (chunks) => <span className="text-charcoal italic">{chunks}</span>,
+        })}
       </p>
       <div className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">
         <button
@@ -409,7 +418,7 @@ function Confirmation({ venueName, onReset }: { venueName: string; onReset: () =
           onClick={onReset}
           className="inline-flex min-w-56 items-center justify-center bg-sage px-8 py-4 text-xs tracking-[0.2em] text-ivory uppercase transition hover:bg-sage-dark"
         >
-          Submit another venue
+          {t('submitAnother')}
         </button>
       </div>
     </div>

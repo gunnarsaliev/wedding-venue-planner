@@ -1,12 +1,15 @@
 'use client'
 
 import { AnimatePresence, motion } from 'motion/react'
+import { useLocale, useTranslations } from 'next-intl'
 import { useActionState, useEffect, useMemo, useRef, useState } from 'react'
 import { useFormStatus } from 'react-dom'
 
 import { EASE_OUT } from '@/components/motion'
 
 import { btnPrimary, btnSecondary, eyebrowCls, inputCls, labelCls } from '@/components/ui/styles'
+import { INTL_LOCALE } from '@/i18n/locales'
+import { optionLabel } from '@/i18n/options'
 import {
   CURRENCIES,
   EXPENSE_CATEGORIES,
@@ -25,12 +28,7 @@ type WeddingSeed = {
   currency: string
 } | null
 
-const STEPS = [
-  { title: 'Event Foundations', blurb: 'The essentials of your celebration.' },
-  { title: 'Funding & Initial Budget', blurb: 'Who is contributing, and where you expect to spend.' },
-  { title: 'Wedding Elements & Priorities', blurb: 'We’ll tailor your checklist to what matters to you.' },
-  { title: 'Partner & Team Invites', blurb: 'Bring your partner or coordinator into the workspace.' },
-] as const
+const STEPS = ['foundations', 'funding', 'priorities', 'invites'] as const
 
 const STEP_FIELDS: string[][] = [
   ['title', 'weddingDate', 'city', 'estimatedGuests', 'currency'],
@@ -40,6 +38,9 @@ const STEP_FIELDS: string[][] = [
 ]
 
 export function OnboardingWizard({ wedding, agencyMode }: { wedding: WeddingSeed; agencyMode: boolean }) {
+  const t = useTranslations('Onboarding')
+  const tOpt = useTranslations('Options')
+  const locale = useLocale()
   const [step, setStep] = useState(0)
   const [state, action] = useActionState(async (prev: OnboardingState, formData: FormData) => {
     const result = await completeOnboardingAction(prev, formData)
@@ -60,7 +61,7 @@ export function OnboardingWizard({ wedding, agencyMode }: { wedding: WeddingSeed
     [funding],
   )
   const fmt = (n: number) =>
-    new Intl.NumberFormat('en-GB', { style: 'currency', currency, maximumFractionDigits: 0 }).format(n)
+    new Intl.NumberFormat(INTL_LOCALE[locale], { style: 'currency', currency, maximumFractionDigits: 0 }).format(n)
 
   useEffect(() => {
     headingRef.current?.focus()
@@ -70,7 +71,7 @@ export function OnboardingWizard({ wedding, agencyMode }: { wedding: WeddingSeed
 
   const next = () => {
     if (step === 0 && title.trim().length < 2) {
-      setTitleError(agencyMode ? 'Please name this client wedding' : 'Please name your wedding')
+      setTitleError(agencyMode ? t('nameClient') : t('nameWedding'))
       return
     }
     setTitleError(null)
@@ -80,21 +81,21 @@ export function OnboardingWizard({ wedding, agencyMode }: { wedding: WeddingSeed
   return (
     <div className="mx-auto max-w-3xl px-4 pt-8 sm:px-6 sm:pt-14">
       <header className="text-center">
-        <p className={eyebrowCls}>{agencyMode ? 'New client wedding' : 'Welcome — let’s set things up'}</p>
+        <p className={eyebrowCls}>{agencyMode ? t('eyebrowAgency') : t('eyebrowCouple')}</p>
         <h1 className="mt-4 font-serif text-4xl font-medium sm:text-5xl">
-          {agencyMode ? 'Onboard a client wedding' : 'Your wedding, step by step'}
+          {agencyMode ? t('titleAgency') : t('titleCouple')}
         </h1>
       </header>
 
       {/* Progress */}
-      <ol className="mt-10 grid grid-cols-4 gap-2" aria-label="Onboarding progress">
+      <ol className="mt-10 grid grid-cols-4 gap-2" aria-label={t('progress')}>
         {STEPS.map((s, i) => (
-          <li key={s.title} aria-current={i === step ? 'step' : undefined}>
+          <li key={s} aria-current={i === step ? 'step' : undefined}>
             <div className="h-1 overflow-hidden bg-linen">
               <motion.div className="h-full origin-left bg-gold" initial={false} animate={{ scaleX: i <= step ? 1 : 0 }} transition={{ duration: 0.5, ease: EASE_OUT }} />
             </div>
             <p className={`mt-2 hidden text-[11px] tracking-[0.15em] uppercase sm:block ${i === step ? 'font-medium text-charcoal' : 'text-charcoal/75'}`}>
-              {i + 1}. {s.title}
+              {i + 1}. {t(`steps.${s}.title`)}
             </p>
           </li>
         ))}
@@ -115,13 +116,13 @@ export function OnboardingWizard({ wedding, agencyMode }: { wedding: WeddingSeed
         {wedding && <input type="hidden" name="weddingId" value={wedding.id} />}
 
         <div className="mb-8">
-          <p className="font-serif text-lg text-gold italic">Step {step + 1} of 4</p>
+          <p className="font-serif text-lg text-gold italic">{t('stepOf', { step: step + 1, total: STEPS.length })}</p>
           <AnimatePresence mode="wait" initial={false}>
             <motion.div key={step} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.25, ease: EASE_OUT }}>
               <h2 ref={headingRef} tabIndex={-1} className="font-serif text-3xl font-medium outline-none">
-                {STEPS[step].title}
+                {t(`steps.${STEPS[step]}.title`)}
               </h2>
-              <p className="mt-1 text-sm text-charcoal/75">{STEPS[step].blurb}</p>
+              <p className="mt-1 text-sm text-charcoal/75">{t(`steps.${STEPS[step]}.blurb`)}</p>
             </motion.div>
           </AnimatePresence>
         </div>
@@ -136,27 +137,27 @@ export function OnboardingWizard({ wedding, agencyMode }: { wedding: WeddingSeed
         <motion.section hidden={step !== 0} initial={false} animate={step === 0 ? { opacity: 1, x: 0 } : { opacity: 0, x: step > 0 ? -24 : 24 }} transition={{ duration: 0.4, ease: EASE_OUT }} className="space-y-6">
           <div>
             <label htmlFor="title" className={labelCls}>
-              Couple names / wedding title
+              {t('weddingTitle')}
             </label>
             <input
               id="title"
               name="title"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="Elena & Stefan's Wedding"
+              placeholder={t('weddingTitlePlaceholder')}
               aria-invalid={titleError || err('title') ? true : undefined}
               className={inputCls}
             />
             {(titleError || err('title')) && <p className="mt-1.5 text-sm text-red-800">{titleError || err('title')}</p>}
           </div>
           <div className="grid gap-6 sm:grid-cols-2">
-            <Input name="weddingDate" label="Target wedding date" type="date" defaultValue={wedding?.weddingDate?.slice(0, 10)} error={err('weddingDate')} />
-            <Input name="city" label="City / region" defaultValue={wedding?.city} error={err('city')} placeholder="Plovdiv" />
+            <Input name="weddingDate" label={t('weddingDate')} type="date" defaultValue={wedding?.weddingDate?.slice(0, 10)} error={err('weddingDate')} />
+            <Input name="city" label={t('city')} defaultValue={wedding?.city} error={err('city')} placeholder={t('cityPlaceholder')} />
           </div>
           <div className="grid gap-6 sm:grid-cols-2">
             <Input
               name="estimatedGuests"
-              label="Estimated guest count"
+              label={t('guests')}
               type="number"
               min={0}
               inputMode="numeric"
@@ -166,7 +167,7 @@ export function OnboardingWizard({ wedding, agencyMode }: { wedding: WeddingSeed
             />
             <div>
               <label htmlFor="currency" className={labelCls}>
-                Currency
+                {t('currency')}
               </label>
               <select id="currency" name="currency" value={currency} onChange={(e) => setCurrency(e.target.value)} className={inputCls}>
                 {CURRENCIES.map((c) => (
@@ -182,14 +183,14 @@ export function OnboardingWizard({ wedding, agencyMode }: { wedding: WeddingSeed
         {/* Step 2 — Funding */}
         <motion.section hidden={step !== 1} initial={false} animate={step === 1 ? { opacity: 1, x: 0 } : { opacity: 0, x: step > 1 ? -24 : 24 }} transition={{ duration: 0.4, ease: EASE_OUT }} className="space-y-10">
           <div>
-            <h3 className="font-serif text-xl font-medium">Pledged funding</h3>
-            <p className="mt-1 text-sm text-charcoal/75">Leave blank anyone who isn’t contributing.</p>
+            <h3 className="font-serif text-xl font-medium">{t('pledged')}</h3>
+            <p className="mt-1 text-sm text-charcoal/75">{t('pledgedHint')}</p>
             <div className="mt-5 grid gap-5 sm:grid-cols-2">
               {ONBOARDING_FUNDING_SOURCES.map(({ key, source }) => (
                 <Input
                   key={key}
                   name={`funding_${key}`}
-                  label={source}
+                  label={optionLabel(tOpt, 'fundingSource', source)}
                   type="number"
                   min={0}
                   inputMode="decimal"
@@ -200,19 +201,19 @@ export function OnboardingWizard({ wedding, agencyMode }: { wedding: WeddingSeed
                 />
               ))}
               <div className="flex flex-col justify-end border border-gold/40 bg-ivory px-5 py-4" aria-live="polite">
-                <span className="text-[10px] tracking-[0.25em] text-sage uppercase">Total funding</span>
+                <span className="text-[10px] tracking-[0.25em] text-sage uppercase">{t('totalFunding')}</span>
                 <span className="font-serif text-3xl font-medium">{fmt(totalFunding)}</span>
               </div>
             </div>
           </div>
           <details className="group border-t border-linen pt-6">
             <summary className="cursor-pointer list-none font-serif text-xl font-medium">
-              Target estimates by category <span className="text-sm text-charcoal/70 italic">(optional)</span>
+              {t('targets')} <span className="text-sm text-charcoal/70 italic">{t('optional')}</span>
               <span className="ml-2 text-gold transition group-open:rotate-45 inline-block">+</span>
             </summary>
             <div className="mt-5 grid gap-5 sm:grid-cols-2">
               {EXPENSE_CATEGORIES.map((category, i) => (
-                <Input key={category} name={`target_${i}`} label={category} type="number" min={0} inputMode="decimal" placeholder="0" error={err(`target_${i}`)} />
+                <Input key={category} name={`target_${i}`} label={optionLabel(tOpt, 'expenseCategory', category)} type="number" min={0} inputMode="decimal" placeholder="0" error={err(`target_${i}`)} />
               ))}
             </div>
           </details>
@@ -221,7 +222,7 @@ export function OnboardingWizard({ wedding, agencyMode }: { wedding: WeddingSeed
         {/* Step 3 — Priorities */}
         <motion.section hidden={step !== 2} initial={false} animate={step === 2 ? { opacity: 1, x: 0 } : { opacity: 0, x: step > 2 ? -24 : 24 }} transition={{ duration: 0.4, ease: EASE_OUT }}>
           <fieldset>
-            <legend className="sr-only">Wedding elements</legend>
+            <legend className="sr-only">{t('elements')}</legend>
             <div className="grid gap-4 sm:grid-cols-2">
               {PRIORITIES.map((p) => (
                 <label
@@ -236,8 +237,8 @@ export function OnboardingWizard({ wedding, agencyMode }: { wedding: WeddingSeed
                     ✓
                   </span>
                   <span>
-                    <span className="block font-serif text-lg font-medium">{p.label}</span>
-                    <span className="block text-sm text-charcoal/75">{p.hint}</span>
+                    <span className="block font-serif text-lg font-medium">{tOpt(`priority.${p.value}.label`)}</span>
+                    <span className="block text-sm text-charcoal/75">{tOpt(`priority.${p.value}.hint`)}</span>
                   </span>
                 </label>
               ))}
@@ -248,32 +249,31 @@ export function OnboardingWizard({ wedding, agencyMode }: { wedding: WeddingSeed
         {/* Step 4 — Invites */}
         <motion.section hidden={step !== 3} initial={false} animate={step === 3 ? { opacity: 1, x: 0 } : { opacity: 0, x: step > 3 ? -24 : 24 }} transition={{ duration: 0.4, ease: EASE_OUT }} className="space-y-8">
           <div>
-            <h3 className="font-serif text-xl font-medium">{agencyMode ? 'Couple contact' : 'Your partner'}</h3>
+            <h3 className="font-serif text-xl font-medium">{agencyMode ? t('coupleContact') : t('partner')}</h3>
             <div className="mt-4 grid gap-5 sm:grid-cols-2">
-              <Input name="partnerName" label="Name" error={err('partnerName')} />
-              <Input name="partnerEmail" label="Email" type="email" error={err('partnerEmail')} />
+              <Input name="partnerName" label={t('name')} error={err('partnerName')} />
+              <Input name="partnerEmail" label={t('email')} type="email" error={err('partnerEmail')} />
             </div>
           </div>
           <div>
-            <h3 className="font-serif text-xl font-medium">Coordinator or helper</h3>
+            <h3 className="font-serif text-xl font-medium">{t('coordinator')}</h3>
             <div className="mt-4 grid gap-5 sm:grid-cols-2">
-              <Input name="coordinatorName" label="Name" error={err('coordinatorName')} />
-              <Input name="coordinatorEmail" label="Email" type="email" error={err('coordinatorEmail')} />
+              <Input name="coordinatorName" label={t('name')} error={err('coordinatorName')} />
+              <Input name="coordinatorEmail" label={t('email')} type="email" error={err('coordinatorEmail')} />
             </div>
           </div>
           <p className="text-sm text-charcoal/75">
-            We’ll add them to this wedding. New accounts can set their password with “Forgot
-            password” on the sign-in page.
+            {t('invitesNote')}
           </p>
         </motion.section>
 
         <div className="mt-10 flex flex-col-reverse items-stretch justify-between gap-3 border-t border-linen pt-8 sm:flex-row sm:items-center">
           <button type="button" onClick={() => setStep((s) => Math.max(0, s - 1))} disabled={step === 0} className={`${btnSecondary} ${step === 0 ? 'hidden sm:invisible sm:inline-flex' : ''}`}>
-            ← Back
+            {t('back')}
           </button>
           {step < STEPS.length - 1 ? (
             <button type="button" onClick={next} className={btnPrimary}>
-              Continue →
+              {t('continue')}
             </button>
           ) : (
             <Finish />
@@ -302,11 +302,12 @@ function Input({
 }
 
 function Finish() {
+  const t = useTranslations('Onboarding')
   const { pending } = useFormStatus()
   return (
     <button type="submit" disabled={pending} className={btnPrimary}>
       {pending && <span aria-hidden className="size-4 animate-spin rounded-full border-2 border-ivory/40 border-t-ivory" />}
-      {pending ? 'Preparing your workspace…' : 'Complete setup'}
+      {pending ? t('finishing') : t('finish')}
     </button>
   )
 }

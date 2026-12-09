@@ -1,10 +1,13 @@
 'use server'
 
 import config from '@payload-config'
+import { getTranslations } from 'next-intl/server'
 import { getPayload } from 'payload'
 import { z } from 'zod'
 
-import { venueIntakeSchema, type VenueIntakeState } from './schema'
+import { getPublicWedding } from '@/lib/cache/publicData'
+
+import { buildVenueIntakeSchema, type VenueIntakeState } from './schema'
 
 const HONEYPOT_FIELD = 'company_fax'
 
@@ -18,16 +21,18 @@ export async function submitVenue(
     if (typeof value === 'string' && !key.startsWith('$ACTION')) values[key] = value
   }
 
+  const t = await getTranslations('VenueIntake')
+
   // Bots fill every field; quietly pretend success
   if (values[HONEYPOT_FIELD]) {
-    return { status: 'success', venueName: values.name || 'your venue' }
+    return { status: 'success', venueName: values.name || t('yourVenue') }
   }
 
-  const parsed = venueIntakeSchema.safeParse(values)
+  const parsed = buildVenueIntakeSchema(t).safeParse(values)
   if (!parsed.success) {
     return {
       status: 'error',
-      message: 'A few answers need another look. Please review the highlighted fields.',
+      message: t('errors.review'),
       fieldErrors: z.flattenError(parsed.error).fieldErrors,
       values,
     }
@@ -35,17 +40,9 @@ export async function submitVenue(
 
   try {
     const payload = await getPayload({ config })
-    const { docs } = await payload.find({
-      collection: 'weddings',
-      where: { slug: { equals: slug } },
-      limit: 1,
-      depth: 0,
-      select: { slug: true },
-      overrideAccess: true,
-    })
-    const wedding = docs[0]
+    const wedding = await getPublicWedding(slug)
     if (!wedding) {
-      return { status: 'error', message: 'This questionnaire link is no longer valid.', fieldErrors: {}, values }
+      return { status: 'error', message: t('errors.invalidLink'), fieldErrors: {}, values }
     }
     const doc = await payload.create({
       collection: 'locations',
@@ -57,7 +54,7 @@ export async function submitVenue(
     console.error('Venue questionnaire submission failed', error)
     return {
       status: 'error',
-      message: 'We couldn’t save your questionnaire just now. Please try again in a moment.',
+      message: t('errors.generic'),
       fieldErrors: {},
       values,
     }

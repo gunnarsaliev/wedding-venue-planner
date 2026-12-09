@@ -3,3 +3,6 @@ allowBuilds:
   sharp: true
   unrs-resolver: true
   workerd: true
+  # next-intl's optional message-extraction tooling; not used here
+  '@parcel/watcher': false
+  '@swc/core': false

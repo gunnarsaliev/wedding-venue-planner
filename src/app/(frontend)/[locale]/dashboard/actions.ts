@@ -1,11 +1,20 @@
 'use server'
 
+import { getTranslations } from 'next-intl/server'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
 import { canAccessWedding } from '@/access/workspaceAccess'
-import { EXPENSE_CATEGORIES, FUNDING_SOURCES, FUNDING_STATUSES, PAYMENT_STATUSES, TASK_STATUSES } from '@/lib/constants'
+import {
+  EXPENSE_CATEGORIES,
+  FUNDING_SOURCES,
+  FUNDING_STATUSES,
+  PAYMENT_STATUSES,
+  TASK_STATUSES,
+} from '@/lib/constants'
 import { getCurrentUser, getPayloadClient } from '@/lib/session'
+
+type Translator = Awaited<ReturnType<typeof getTranslations<'Actions'>>>
 
 type ActionResult = { ok: true } | { ok: false; error: string }
 
@@ -17,8 +26,9 @@ async function requireUser() {
 
 /** Update a task's status. Access control is enforced as the signed-in user. */
 export async function setTaskStatusAction(taskId: number, status: string): Promise<ActionResult> {
+  const t = await getTranslations('Actions')
   const parsed = z.enum(TASK_STATUSES).safeParse(status)
-  if (!parsed.success) return { ok: false, error: 'Unknown status' }
+  if (!parsed.success) return { ok: false, error: t('unknownStatus') }
   try {
     const user = await requireUser()
     const payload = await getPayloadClient()
@@ -29,19 +39,30 @@ export async function setTaskStatusAction(taskId: number, status: string): Promi
       user,
       overrideAccess: false,
     })
-    revalidatePath('/dashboard')
+    revalidatePath('/[locale]/dashboard', 'page')
     return { ok: true }
   } catch (error) {
     console.error(error)
-    return { ok: false, error: 'Couldn’t update the task.' }
+    return { ok: false, error: t('taskFailed') }
   }
 }
 
-export async function toggleSubtaskAction(taskId: number, subtaskId: string, done: boolean): Promise<ActionResult> {
+export async function toggleSubtaskAction(
+  taskId: number,
+  subtaskId: string,
+  done: boolean,
+): Promise<ActionResult> {
+  const t = await getTranslations('Actions')
   try {
     const user = await requireUser()
     const payload = await getPayloadClient()
-    const task = await payload.findByID({ collection: 'tasks', id: taskId, depth: 0, user, overrideAccess: false })
+    const task = await payload.findByID({
+      collection: 'tasks',
+      id: taskId,
+      depth: 0,
+      user,
+      overrideAccess: false,
+    })
     const subtasks = (task.subtasks ?? []).map((s) => (s.id === subtaskId ? { ...s, done } : s))
     const allDone = subtasks.length > 0 && subtasks.every((s) => s.done)
     await payload.update({
@@ -57,47 +78,55 @@ export async function toggleSubtaskAction(taskId: number, subtaskId: string, don
       user,
       overrideAccess: false,
     })
-    revalidatePath('/dashboard')
+    revalidatePath('/[locale]/dashboard', 'page')
     return { ok: true }
   } catch (error) {
     console.error(error)
-    return { ok: false, error: 'Couldn’t update the subtask.' }
+    return { ok: false, error: t('subtaskFailed') }
   }
 }
 
-const amount = z
-  .string()
-  .trim()
-  .optional()
-  .transform((v) => (v ? Number(v.replace(/[,\s]/g, '')) : undefined))
-  .pipe(z.number({ error: 'Enter a number' }).min(0, 'Must be 0 or more').max(100_000_000).optional())
+const amount = (t: Translator) =>
+  z
+    .string()
+    .trim()
+    .optional()
+    .transform((v) => (v ? Number(v.replace(/[,\s]/g, '')) : undefined))
+    .pipe(
+      z
+        .number({ error: t('enterNumber') })
+        .min(0, t('nonNegative'))
+        .max(100_000_000)
+        .optional(),
+    )
 
-const entrySchema = z.discriminatedUnion('entryType', [
-  z.object({
-    entryType: z.literal('expense'),
-    weddingId: z.coerce.number(),
-    id: z.coerce.number().int().optional(),
-    title: z.string().trim().min(1, 'Add a short title').max(160),
-    category: z.enum(EXPENSE_CATEGORIES, { error: 'Choose a category' }),
-    estimatedCost: amount,
-    actualCost: amount,
-    paidAmount: amount,
-    paymentStatus: z.enum(PAYMENT_STATUSES).default('Unpaid'),
-    dueDate: z.string().optional(),
-    notes: z.string().trim().max(2000).optional(),
-  }),
-  z.object({
-    entryType: z.literal('fund'),
-    weddingId: z.coerce.number(),
-    id: z.coerce.number().int().optional(),
-    title: z.string().trim().max(160).optional(),
-    fundingSource: z.enum(FUNDING_SOURCES, { error: 'Choose a contributor' }),
-    fundingStatus: z.enum(FUNDING_STATUSES).default('Pledged'),
-    pledgedAmount: amount,
-    receivedAmount: amount,
-    notes: z.string().trim().max(2000).optional(),
-  }),
-])
+const entrySchema = (t: Translator) =>
+  z.discriminatedUnion('entryType', [
+    z.object({
+      entryType: z.literal('expense'),
+      weddingId: z.coerce.number(),
+      id: z.coerce.number().int().optional(),
+      title: z.string().trim().min(1, t('shortTitle')).max(160),
+      category: z.enum(EXPENSE_CATEGORIES, { error: t('chooseCategory') }),
+      estimatedCost: amount(t),
+      actualCost: amount(t),
+      paidAmount: amount(t),
+      paymentStatus: z.enum(PAYMENT_STATUSES).default('Unpaid'),
+      dueDate: z.string().optional(),
+      notes: z.string().trim().max(2000).optional(),
+    }),
+    z.object({
+      entryType: z.literal('fund'),
+      weddingId: z.coerce.number(),
+      id: z.coerce.number().int().optional(),
+      title: z.string().trim().max(160).optional(),
+      fundingSource: z.enum(FUNDING_SOURCES, { error: t('chooseContributor') }),
+      fundingStatus: z.enum(FUNDING_STATUSES).default('Pledged'),
+      pledgedAmount: amount(t),
+      receivedAmount: amount(t),
+      notes: z.string().trim().max(2000).optional(),
+    }),
+  ])
 
 /** Details for the funding celebration: how much new money was recorded and from whom. */
 export type Celebration = { amount: number; source: string; received: boolean }
@@ -108,20 +137,30 @@ export type LogEntryState =
   | { status: 'error'; message: string; fieldErrors?: Partial<Record<string, string[]>> }
 
 /** Create or (with `id`) update an expense or funding entry. */
-export async function logBudgetEntryAction(_prev: LogEntryState, formData: FormData): Promise<LogEntryState> {
+export async function logBudgetEntryAction(
+  _prev: LogEntryState,
+  formData: FormData,
+): Promise<LogEntryState> {
+  const t = await getTranslations('Actions')
   const raw = Object.fromEntries(
-    [...formData.entries()].filter(([k, v]) => typeof v === 'string' && !k.startsWith('$ACTION') && v !== ''),
+    [...formData.entries()].filter(
+      ([k, v]) => typeof v === 'string' && !k.startsWith('$ACTION') && v !== '',
+    ),
   )
-  const parsed = entrySchema.safeParse(raw)
+  const parsed = entrySchema(t).safeParse(raw)
   if (!parsed.success) {
-    return { status: 'error', message: 'Please check the highlighted fields.', fieldErrors: z.flattenError(parsed.error).fieldErrors }
+    return {
+      status: 'error',
+      message: t('checkFields'),
+      fieldErrors: z.flattenError(parsed.error).fieldErrors,
+    }
   }
   try {
     const user = await requireUser()
     const payload = await getPayloadClient()
     const { weddingId, id, ...entry } = parsed.data
     if (!(await canAccessWedding(payload, user, weddingId))) {
-      return { status: 'error', message: 'You don’t have access to this wedding.' }
+      return { status: 'error', message: t('noAccess') }
     }
     const asUser = { user, overrideAccess: false as const }
 
@@ -133,7 +172,7 @@ export async function logBudgetEntryAction(_prev: LogEntryState, formData: FormD
             receivedAmount: null,
             notes: null,
             ...entry,
-            title: entry.title || `Contribution — ${entry.fundingSource}`,
+            title: entry.title || t('contribution', { source: entry.fundingSource }),
           }
         : {
             estimatedCost: null,
@@ -146,15 +185,25 @@ export async function logBudgetEntryAction(_prev: LogEntryState, formData: FormD
 
     let previous: { pledgedAmount?: number | null; receivedAmount?: number | null } | null = null
     if (id) {
-      const existing = await payload.findByID({ collection: 'budget-items', id, depth: 0, ...asUser })
-      const existingWedding = typeof existing.wedding === 'object' ? existing.wedding.id : existing.wedding
-      if (existingWedding !== weddingId) return { status: 'error', message: 'This entry belongs to another wedding.' }
+      const existing = await payload.findByID({
+        collection: 'budget-items',
+        id,
+        depth: 0,
+        ...asUser,
+      })
+      const existingWedding =
+        typeof existing.wedding === 'object' ? existing.wedding.id : existing.wedding
+      if (existingWedding !== weddingId) return { status: 'error', message: t('entryOtherWedding') }
       previous = existing
       await payload.update({ collection: 'budget-items', id, data, ...asUser })
     } else {
-      await payload.create({ collection: 'budget-items', data: { ...data, wedding: weddingId }, ...asUser })
+      await payload.create({
+        collection: 'budget-items',
+        data: { ...data, wedding: weddingId },
+        ...asUser,
+      })
     }
-    revalidatePath('/dashboard')
+    revalidatePath('/[locale]/dashboard', 'page')
 
     if (entry.entryType === 'fund') {
       // Celebrate new money: more received, or (if nothing received yet) more pledged
@@ -166,32 +215,41 @@ export async function logBudgetEntryAction(_prev: LogEntryState, formData: FormD
           : gainPledged > 0
             ? { amount: gainPledged, source: entry.fundingSource, received: false }
             : undefined
-      return { status: 'success', message: id ? 'Funding updated' : 'Funding recorded', celebrate }
+      return {
+        status: 'success',
+        message: id ? t('fundingUpdated') : t('fundingRecorded'),
+        celebrate,
+      }
     }
-    return { status: 'success', message: id ? 'Expense updated' : 'Expense recorded' }
+    return { status: 'success', message: id ? t('expenseUpdated') : t('expenseRecorded') }
   } catch (error) {
     console.error(error)
-    return { status: 'error', message: 'Couldn’t save this entry. Please try again.' }
+    return { status: 'error', message: t('entrySaveFailed') }
   }
 }
 
-export async function deleteBudgetEntryAction(weddingId: number, id: number): Promise<ActionResult> {
+export async function deleteBudgetEntryAction(
+  weddingId: number,
+  id: number,
+): Promise<ActionResult> {
+  const t = await getTranslations('Actions')
   try {
     const user = await requireUser()
     const payload = await getPayloadClient()
-    if (!(await canAccessWedding(payload, user, weddingId))) return { ok: false, error: 'You don’t have access to this wedding.' }
+    if (!(await canAccessWedding(payload, user, weddingId)))
+      return { ok: false, error: t('noAccess') }
     const res = await payload.delete({
       collection: 'budget-items',
       where: { and: [{ id: { equals: id } }, { wedding: { equals: weddingId } }] },
       user,
       overrideAccess: false,
     })
-    if (res.docs.length === 0) return { ok: false, error: 'Entry not found.' }
-    revalidatePath('/dashboard')
+    if (res.docs.length === 0) return { ok: false, error: t('entryNotFound') }
+    revalidatePath('/[locale]/dashboard', 'page')
     return { ok: true }
   } catch (error) {
     console.error(error)
-    return { ok: false, error: 'Couldn’t delete this entry.' }
+    return { ok: false, error: t('entryDeleteFailed') }
   }
 }
 
@@ -203,41 +261,50 @@ export async function settleBudgetEntryAction(
   weddingId: number,
   id: number,
 ): Promise<{ ok: true; celebrate?: Celebration } | { ok: false; error: string }> {
+  const t = await getTranslations('Actions')
   try {
     const user = await requireUser()
     const payload = await getPayloadClient()
-    if (!(await canAccessWedding(payload, user, weddingId))) return { ok: false, error: 'You don’t have access to this wedding.' }
+    if (!(await canAccessWedding(payload, user, weddingId)))
+      return { ok: false, error: t('noAccess') }
     const asUser = { user, overrideAccess: false as const }
     const item = await payload.findByID({ collection: 'budget-items', id, depth: 0, ...asUser })
     const itemWedding = typeof item.wedding === 'object' ? item.wedding.id : item.wedding
-    if (itemWedding !== weddingId) return { ok: false, error: 'Entry not found.' }
+    if (itemWedding !== weddingId) return { ok: false, error: t('entryNotFound') }
 
     if (item.entryType === 'fund') {
       const pledged = item.pledgedAmount ?? 0
       const received = item.receivedAmount ?? 0
-      if (pledged <= received) return { ok: false, error: 'Nothing left to receive — update the pledged amount first.' }
+      if (pledged <= received) return { ok: false, error: t('nothingToReceive') }
       await payload.update({
         collection: 'budget-items',
         id,
         data: { receivedAmount: pledged, fundingStatus: 'Received in Account' },
         ...asUser,
       })
-      revalidatePath('/dashboard')
-      return { ok: true, celebrate: { amount: pledged - received, source: item.fundingSource ?? item.title, received: true } }
+      revalidatePath('/[locale]/dashboard', 'page')
+      return {
+        ok: true,
+        celebrate: {
+          amount: pledged - received,
+          source: item.fundingSource ?? item.title,
+          received: true,
+        },
+      }
     }
 
     const committed = (item.actualCost ?? 0) > 0 ? item.actualCost! : (item.estimatedCost ?? 0)
-    if (committed <= 0) return { ok: false, error: 'Add a cost first, then mark it paid.' }
+    if (committed <= 0) return { ok: false, error: t('addCostFirst') }
     await payload.update({
       collection: 'budget-items',
       id,
       data: { paidAmount: committed, paymentStatus: 'Paid in Full' },
       ...asUser,
     })
-    revalidatePath('/dashboard')
+    revalidatePath('/[locale]/dashboard', 'page')
     return { ok: true }
   } catch (error) {
     console.error(error)
-    return { ok: false, error: 'Couldn’t update this entry.' }
+    return { ok: false, error: t('entryUpdateFailed') }
   }
 }

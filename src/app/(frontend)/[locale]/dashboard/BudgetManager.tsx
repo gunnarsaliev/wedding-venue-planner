@@ -3,10 +3,13 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useActionState, useMemo, useOptimistic, useState, useTransition } from 'react'
 import { useFormStatus } from 'react-dom'
+import { useLocale, useTranslations } from 'next-intl'
 
 import { EASE_OUT } from '@/components/motion'
 import { celebrate } from '@/components/motion/Celebration'
 import { Modal } from '@/components/ui/Modal'
+import { INTL_LOCALE } from '@/i18n/locales'
+import { optionLabel, type OptionGroup } from '@/i18n/options'
 import { btnPrimary, btnSecondary, inputCls, labelCls } from '@/components/ui/styles'
 import { EXPENSE_CATEGORIES, FUNDING_SOURCES, FUNDING_STATUSES, PAYMENT_STATUSES } from '@/lib/constants'
 
@@ -46,10 +49,16 @@ const FUNDING_TONE: Record<string, string> = {
 }
 
 const committedOf = (e: BudgetRow) => ((e.actualCost ?? 0) > 0 ? e.actualCost! : (e.estimatedCost ?? 0))
+/** Seeded contribution rows are titled "Contribution — <source>" (or "Принос — …"); the source already shows. */
+const isSeededContribution = (e: BudgetRow) => /^(Contribution|Принос) — /.test(e.title)
+
 const isEmptyExpense = (e: BudgetRow) => !e.estimatedCost && !e.actualCost && !e.paidAmount
 
 /** Lists every expense and contribution with quick controls; add/edit happen in a modal. */
 export function BudgetManager({ weddingId, currency, entries }: { weddingId: number; currency: string; entries: BudgetRow[] }) {
+  const t = useTranslations('Budget')
+  const tOpt = useTranslations('Options')
+  const locale = useLocale()
   const [tab, setTab] = useState<Tab>('expense')
   const [hideEmpty, setHideEmpty] = useState(true)
   const [editing, setEditing] = useState<Editing>(null)
@@ -59,7 +68,7 @@ export function BudgetManager({ weddingId, currency, entries }: { weddingId: num
   const [list, removeOptimistic] = useOptimistic(entries, (state, id: number) => state.filter((e) => e.id !== id))
 
   const money = (n: number | null | undefined) =>
-    new Intl.NumberFormat('en-GB', { style: 'currency', currency, maximumFractionDigits: 0 }).format(n ?? 0)
+    new Intl.NumberFormat(INTL_LOCALE[locale], { style: 'currency', currency, maximumFractionDigits: 0 }).format(n ?? 0)
 
   const expenses = useMemo(
     () =>
@@ -90,17 +99,17 @@ export function BudgetManager({ weddingId, currency, entries }: { weddingId: num
     })
   }
 
-  const tabBtn = (t: Tab, label: string, n: number) => (
+  const tabBtn = (key: Tab, label: string, n: number) => (
     <button
-      key={t}
+      key={key}
       type="button"
       role="tab"
-      aria-selected={tab === t}
-      onClick={() => setTab(t)}
-      className={`relative min-h-11 px-4 text-xs font-medium tracking-[0.15em] uppercase transition-colors ${tab === t ? 'text-charcoal' : 'text-charcoal/70 hover:text-charcoal'}`}
+      aria-selected={tab === key}
+      onClick={() => setTab(key)}
+      className={`relative min-h-11 px-4 text-xs font-medium tracking-[0.15em] uppercase transition-colors ${tab === key ? 'text-charcoal' : 'text-charcoal/70 hover:text-charcoal'}`}
     >
       {label} <span className="text-charcoal/60">({n})</span>
-      {tab === t && <motion.span layoutId="budget-tab" className="absolute inset-x-2 -bottom-px h-0.5 bg-gold" transition={{ type: 'spring', stiffness: 500, damping: 40 }} />}
+      {tab === key && <motion.span layoutId="budget-tab" className="absolute inset-x-2 -bottom-px h-0.5 bg-gold" transition={{ type: 'spring', stiffness: 500, damping: 40 }} />}
     </button>
   )
 
@@ -108,28 +117,28 @@ export function BudgetManager({ weddingId, currency, entries }: { weddingId: num
     <div className="mt-10">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h4 className="text-xs font-medium tracking-[0.15em] uppercase">All entries</h4>
-          <p className="mt-1 text-sm text-charcoal/75">Edit amounts, mark payments, or remove entries.</p>
+          <h4 className="text-xs font-medium tracking-[0.15em] uppercase">{t('allEntries')}</h4>
+          <p className="mt-1 text-sm text-charcoal/75">{t('allEntriesHint')}</p>
         </div>
         <div className="grid w-full grid-cols-2 gap-3 sm:flex sm:w-auto">
           <button type="button" className={btnPrimary} onClick={() => setEditing({ type: 'expense', entry: null })}>
-            + Log expense
+            {t('logExpense')}
           </button>
           <button type="button" className={btnSecondary} onClick={() => setEditing({ type: 'fund', entry: null })}>
-            + Log funding
+            {t('logFunding')}
           </button>
         </div>
       </div>
 
       <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-b border-linen">
-        <div role="tablist" aria-label="Budget entries" className="flex">
-          {tabBtn('expense', 'Expenses', expenses.length)}
-          {tabBtn('fund', 'Funding', funds.length)}
+        <div role="tablist" aria-label={t('entries')} className="flex">
+          {tabBtn('expense', t('expenses'), expenses.length)}
+          {tabBtn('fund', t('funding'), funds.length)}
         </div>
         {tab === 'expense' && emptyCount > 0 && (
           <label className="flex min-h-11 cursor-pointer items-center gap-2 text-xs text-charcoal/75">
             <input type="checkbox" checked={hideEmpty} onChange={(e) => setHideEmpty(e.target.checked)} className="size-4 accent-sage" />
-            Hide {emptyCount} empty {emptyCount === 1 ? 'category' : 'categories'}
+            {t('hideEmpty', { count: emptyCount })}
           </label>
         )}
       </div>
@@ -142,7 +151,7 @@ export function BudgetManager({ weddingId, currency, entries }: { weddingId: num
 
       {shown.length === 0 ? (
         <p className="py-10 text-center text-sm text-charcoal/75">
-          {tab === 'expense' ? 'No expenses with amounts yet.' : 'No contributions recorded yet.'}
+          {tab === 'expense' ? t('noExpenses') : t('noContributions')}
         </p>
       ) : (
         <motion.ul layout className="divide-y divide-linen" role="tabpanel">
@@ -159,17 +168,17 @@ export function BudgetManager({ weddingId, currency, entries }: { weddingId: num
                 {e.entryType === 'expense' ? (
                   <EntryRow
                     title={e.title}
-                    meta={[e.category, e.dueDate ? `due ${new Date(e.dueDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : null].filter(Boolean).join(' · ')}
-                    status={e.paymentStatus ?? 'Unpaid'}
+                    meta={[optionLabel(tOpt, 'expenseCategory', e.category), e.dueDate ? t('due', { date: new Date(e.dueDate).toLocaleDateString(INTL_LOCALE[locale], { day: 'numeric', month: 'short' }) }) : null].filter(Boolean).join(' · ')}
+                    status={optionLabel(tOpt, 'paymentStatus', e.paymentStatus ?? 'Unpaid')}
                     tone={PAYMENT_TONE[e.paymentStatus ?? 'Unpaid'] ?? PAYMENT_TONE.Unpaid}
                     figures={[
-                      ['Cost', money(committedOf(e))],
-                      ['Paid', money(e.paidAmount)],
-                      ['Left', money(e.remainingBalance ?? Math.max(committedOf(e) - (e.paidAmount ?? 0), 0))],
+                      [t('cost'), money(committedOf(e))],
+                      [t('paid'), money(e.paidAmount)],
+                      [t('left'), money(e.remainingBalance ?? Math.max(committedOf(e) - (e.paidAmount ?? 0), 0))],
                     ]}
                     progress={committedOf(e) > 0 ? ((e.paidAmount ?? 0) / committedOf(e)) * 100 : 0}
                     progressTone="bg-sage"
-                    settleLabel={committedOf(e) > 0 && (e.paidAmount ?? 0) < committedOf(e) ? 'Mark paid' : null}
+                    settleLabel={committedOf(e) > 0 && (e.paidAmount ?? 0) < committedOf(e) ? t('markPaid') : null}
                     settling={pendingId === e.id}
                     onSettle={() => settle(e)}
                     onEdit={() => setEditing({ type: 'expense', entry: e })}
@@ -177,18 +186,18 @@ export function BudgetManager({ weddingId, currency, entries }: { weddingId: num
                   />
                 ) : (
                   <EntryRow
-                    title={e.fundingSource ?? e.title}
-                    meta={e.title !== `Contribution — ${e.fundingSource}` ? e.title : null}
-                    status={e.fundingStatus ?? 'Pledged'}
+                    title={e.fundingSource ? optionLabel(tOpt, 'fundingSource', e.fundingSource) : e.title}
+                    meta={isSeededContribution(e) ? null : e.title}
+                    status={optionLabel(tOpt, 'fundingStatus', e.fundingStatus ?? 'Pledged')}
                     tone={FUNDING_TONE[e.fundingStatus ?? 'Pledged'] ?? FUNDING_TONE.Pledged}
                     figures={[
-                      ['Pledged', money(e.pledgedAmount)],
-                      ['Received', money(e.receivedAmount)],
-                      ['To come', money(Math.max((e.pledgedAmount ?? 0) - (e.receivedAmount ?? 0), 0))],
+                      [t('pledged'), money(e.pledgedAmount)],
+                      [t('received'), money(e.receivedAmount)],
+                      [t('toCome'), money(Math.max((e.pledgedAmount ?? 0) - (e.receivedAmount ?? 0), 0))],
                     ]}
                     progress={(e.pledgedAmount ?? 0) > 0 ? ((e.receivedAmount ?? 0) / e.pledgedAmount!) * 100 : 0}
                     progressTone="bg-gold"
-                    settleLabel={(e.pledgedAmount ?? 0) > (e.receivedAmount ?? 0) ? 'Mark received' : null}
+                    settleLabel={(e.pledgedAmount ?? 0) > (e.receivedAmount ?? 0) ? t('markReceived') : null}
                     settling={pendingId === e.id}
                     onSettle={() => settle(e)}
                     onEdit={() => setEditing({ type: 'fund', entry: e })}
@@ -207,11 +216,11 @@ export function BudgetManager({ weddingId, currency, entries }: { weddingId: num
         title={
           editing?.entry
             ? editing.type === 'expense'
-              ? 'Edit expense'
-              : 'Edit contribution'
+              ? t('editExpense')
+              : t('editContribution')
             : editing?.type === 'fund'
-              ? 'Log a funding transfer'
-              : 'Log an expense'
+              ? t('logTransfer')
+              : t('logAnExpense')
         }
       >
         {editing && (
@@ -260,12 +269,13 @@ function EntryRow({
   onEdit: () => void
   onDelete: () => void
 }) {
+  const t = useTranslations('Budget')
   const [confirming, setConfirming] = useState(false)
   return (
     <div className="grid gap-3 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1.6fr)_15.5rem] md:items-center md:gap-6">
       <div className="min-w-0">
         <div className="flex items-start justify-between gap-3 md:block">
-          <button type="button" onClick={onEdit} className="block min-w-0 text-left md:w-full" aria-label={`Edit ${title}`}>
+          <button type="button" onClick={onEdit} className="block min-w-0 text-left md:w-full" aria-label={t('editLabel', { title })}>
             <span className="block truncate font-serif text-lg leading-snug font-medium hover:text-sage">{title}</span>
             {meta && <span className="block truncate text-xs text-charcoal/75">{meta}</span>}
           </button>
@@ -296,10 +306,10 @@ function EntryRow({
         {confirming ? (
           <>
             <button type="button" onClick={onDelete} className="min-h-11 bg-red-800 px-3 text-xs text-white hover:bg-red-900">
-              Delete
+              {t('delete')}
             </button>
             <button type="button" onClick={() => setConfirming(false)} className="min-h-11 px-3 text-xs hover:underline">
-              Keep
+              {t('keep')}
             </button>
           </>
         ) : (
@@ -312,13 +322,13 @@ function EntryRow({
                 disabled={settling}
                 className="min-h-11 border border-sage/50 px-3 text-xs font-medium tracking-wide whitespace-nowrap text-sage-dark transition-colors hover:bg-sage hover:text-ivory disabled:opacity-60"
               >
-                {settling ? 'Saving…' : `✓ ${settleLabel}`}
+                {settling ? t('saving') : `✓ ${settleLabel}`}
               </motion.button>
             )}
             <button type="button" onClick={onEdit} aria-hidden="true" tabIndex={-1} className="min-h-11 px-3 text-xs font-medium tracking-[0.12em] text-sage uppercase hover:text-gold">
-              Edit
+              {t('edit')}
             </button>
-            <button type="button" onClick={() => setConfirming(true)} aria-label={`Delete ${title}`} className="flex size-11 items-center justify-center text-xl leading-none text-charcoal/60 hover:text-red-800">
+            <button type="button" onClick={() => setConfirming(true)} aria-label={t('deleteLabel', { title })} className="flex size-11 items-center justify-center text-xl leading-none text-charcoal/60 hover:text-red-800">
               ×
             </button>
           </>
@@ -341,6 +351,7 @@ function EntryForm({
   onTypeChange: (t: Tab) => void
   onSaved: (state: LogEntryState) => void
 }) {
+  const t = useTranslations('Budget')
   const [state, action] = useActionState(async (prev: LogEntryState, formData: FormData) => {
     const result = await logBudgetEntryAction(prev, formData)
     if (result.status === 'success') onSaved(result)
@@ -353,9 +364,9 @@ function EntryForm({
     <form action={action} noValidate className="space-y-5">
       {!entry && (
         <div className="grid grid-cols-2 border border-linen text-xs tracking-[0.15em] uppercase">
-          {(['expense', 'fund'] as const).map((t) => (
-            <button key={t} type="button" onClick={() => onTypeChange(t)} aria-pressed={type === t} className={`min-h-11 transition-colors ${type === t ? 'bg-sage text-ivory' : 'bg-white hover:bg-ivory'}`}>
-              {t === 'expense' ? 'Expense' : 'Funding'}
+          {(['expense', 'fund'] as const).map((key) => (
+            <button key={key} type="button" onClick={() => onTypeChange(key)} aria-pressed={type === key} className={`min-h-11 transition-colors ${type === key ? 'bg-sage text-ivory' : 'bg-white hover:bg-ivory'}`}>
+              {key === 'expense' ? t('expense') : t('funding')}
             </button>
           ))}
         </div>
@@ -373,36 +384,36 @@ function EntryForm({
 
       {type === 'expense' ? (
         <>
-          <F name="title" label="What is it for?" placeholder="Photographer deposit" defaultValue={entry?.title} error={err('title')} data-autofocus />
-          <S name="category" label="Category" options={EXPENSE_CATEGORIES} placeholder="Choose…" defaultValue={entry?.category} error={err('category')} />
+          <F name="title" label={t('whatFor')} placeholder={t('whatForPlaceholder')} defaultValue={entry?.title} error={err('title')} data-autofocus />
+          <S name="category" label={t('category')} options={EXPENSE_CATEGORIES} group="expenseCategory" placeholder={t('choose')} defaultValue={entry?.category} error={err('category')} />
           <div className="grid grid-cols-3 gap-3">
-            <F name="estimatedCost" label="Estimated" type="number" min={0} inputMode="decimal" defaultValue={num(entry?.estimatedCost)} error={err('estimatedCost')} />
-            <F name="actualCost" label="Actual" type="number" min={0} inputMode="decimal" defaultValue={num(entry?.actualCost)} error={err('actualCost')} />
-            <F name="paidAmount" label="Paid" type="number" min={0} inputMode="decimal" defaultValue={num(entry?.paidAmount)} error={err('paidAmount')} />
+            <F name="estimatedCost" label={t('estimated')} type="number" min={0} inputMode="decimal" defaultValue={num(entry?.estimatedCost)} error={err('estimatedCost')} />
+            <F name="actualCost" label={t('actual')} type="number" min={0} inputMode="decimal" defaultValue={num(entry?.actualCost)} error={err('actualCost')} />
+            <F name="paidAmount" label={t('paid')} type="number" min={0} inputMode="decimal" defaultValue={num(entry?.paidAmount)} error={err('paidAmount')} />
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <S name="paymentStatus" label="Payment status" options={PAYMENT_STATUSES} defaultValue={entry?.paymentStatus} />
-            <F name="dueDate" label="Due date" type="date" defaultValue={entry?.dueDate?.slice(0, 10)} />
+            <S name="paymentStatus" label={t('paymentStatus')} options={PAYMENT_STATUSES} group="paymentStatus" defaultValue={entry?.paymentStatus} />
+            <F name="dueDate" label={t('dueDate')} type="date" defaultValue={entry?.dueDate?.slice(0, 10)} />
           </div>
         </>
       ) : (
         <>
-          <S name="fundingSource" label="Contributor" options={FUNDING_SOURCES} placeholder="Choose…" defaultValue={entry?.fundingSource} error={err('fundingSource')} />
-          <S name="fundingStatus" label="Status" options={FUNDING_STATUSES} defaultValue={entry?.fundingStatus} />
+          <S name="fundingSource" label={t('contributor')} options={FUNDING_SOURCES} group="fundingSource" placeholder={t('choose')} defaultValue={entry?.fundingSource} error={err('fundingSource')} />
+          <S name="fundingStatus" label={t('status')} options={FUNDING_STATUSES} group="fundingStatus" defaultValue={entry?.fundingStatus} />
           <div className="grid grid-cols-2 gap-3">
-            <F name="pledgedAmount" label="Pledged" type="number" min={0} inputMode="decimal" defaultValue={num(entry?.pledgedAmount)} error={err('pledgedAmount')} />
-            <F name="receivedAmount" label="Received" type="number" min={0} inputMode="decimal" defaultValue={num(entry?.receivedAmount)} error={err('receivedAmount')} />
+            <F name="pledgedAmount" label={t('pledged')} type="number" min={0} inputMode="decimal" defaultValue={num(entry?.pledgedAmount)} error={err('pledgedAmount')} />
+            <F name="receivedAmount" label={t('received')} type="number" min={0} inputMode="decimal" defaultValue={num(entry?.receivedAmount)} error={err('receivedAmount')} />
           </div>
         </>
       )}
       <div>
         <label htmlFor="le-notes" className={labelCls}>
-          Notes
+          {t('notes')}
         </label>
         <textarea id="le-notes" name="notes" rows={2} defaultValue={entry?.notes ?? ''} className={inputCls} />
       </div>
       <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-end">
-        <Save label={entry ? 'Save changes' : 'Save entry'} />
+        <Save label={entry ? t('saveChanges') : t('saveEntry')} />
       </div>
     </form>
   )
@@ -430,6 +441,7 @@ function S({
   name,
   label,
   options,
+  group,
   placeholder,
   defaultValue,
   error,
@@ -437,10 +449,12 @@ function S({
   name: string
   label: string
   options: readonly string[]
+  group: OptionGroup
   placeholder?: string
   defaultValue?: string | null
   error?: string
 }) {
+  const tOpt = useTranslations('Options')
   return (
     <div>
       <label htmlFor={`le-${name}`} className={labelCls}>
@@ -449,7 +463,9 @@ function S({
       <select id={`le-${name}`} name={name} defaultValue={defaultValue ?? ''} aria-invalid={error ? true : undefined} className={inputCls}>
         {placeholder ? <option value="">{placeholder}</option> : null}
         {options.map((o) => (
-          <option key={o}>{o}</option>
+          <option key={o} value={o}>
+            {optionLabel(tOpt, group, o)}
+          </option>
         ))}
       </select>
       {error && <p className="mt-1 text-xs text-red-800">{error}</p>}
@@ -458,10 +474,11 @@ function S({
 }
 
 function Save({ label }: { label: string }) {
+  const t = useTranslations('Budget')
   const { pending } = useFormStatus()
   return (
     <button type="submit" disabled={pending} className={btnPrimary}>
-      {pending ? 'Saving…' : label}
+      {pending ? t('saving') : label}
     </button>
   )
 }

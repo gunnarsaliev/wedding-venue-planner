@@ -1,27 +1,19 @@
 'use client'
 
-import Link from 'next/link'
+import { useLocale, useTranslations } from 'next-intl'
 import { useActionState, useState } from 'react'
 import { useFormStatus } from 'react-dom'
 
 import { btnPrimary, inputCls, labelCls } from '@/components/ui/styles'
+import { loginHref } from '@/i18n/navigation'
 
 import { registerAction, type RegisterState } from './actions'
 
-const TYPES = [
-  {
-    value: 'couple',
-    title: 'Couple Planning Our Wedding',
-    body: 'One shared workspace for the two of you, your families and helpers.',
-  },
-  {
-    value: 'agency',
-    title: 'Wedding Planning Agency',
-    body: 'Manage many client weddings with your team and vendors.',
-  },
-] as const
+const TYPES = ['couple', 'agency'] as const
 
 export function RegisterForm({ initialType }: { initialType?: 'couple' | 'agency' }) {
+  const t = useTranslations('Register')
+  const locale = useLocale()
   const [state, action] = useActionState(registerAction, {} as RegisterState)
   const [type, setType] = useState<'couple' | 'agency' | undefined>(
     (state.values?.accountType as 'couple' | 'agency') ?? initialType,
@@ -38,25 +30,25 @@ export function RegisterForm({ initialType }: { initialType?: 'couple' | 'agency
       )}
 
       <fieldset>
-        <legend className={labelCls}>I’m planning as…</legend>
+        <legend className={labelCls}>{t('planningAs')}</legend>
         <div className="mt-3 grid gap-4 sm:grid-cols-2">
-          {TYPES.map((t) => (
+          {TYPES.map((value) => (
             <label
-              key={t.value}
+              key={value}
               className={`cursor-pointer border p-6 transition has-focus-visible:outline-2 has-focus-visible:outline-gold ${
-                type === t.value ? 'border-sage bg-sage/5 shadow-[inset_0_0_0_1px_var(--color-sage)]' : 'border-linen bg-white hover:border-gold/60'
+                type === value ? 'border-sage bg-sage/5 shadow-[inset_0_0_0_1px_var(--color-sage)]' : 'border-linen bg-white hover:border-gold/60'
               }`}
             >
               <input
                 type="radio"
                 name="accountType"
-                value={t.value}
-                checked={type === t.value}
-                onChange={() => setType(t.value)}
+                value={value}
+                checked={type === value}
+                onChange={() => setType(value)}
                 className="sr-only"
               />
-              <span className="block font-serif text-xl font-medium">{t.title}</span>
-              <span className="mt-2 block text-sm text-charcoal/75">{t.body}</span>
+              <span className="block font-serif text-xl font-medium">{t(`${value}.title`)}</span>
+              <span className="mt-2 block text-sm text-charcoal/75">{t(`${value}.body`)}</span>
             </label>
           ))}
         </div>
@@ -64,36 +56,36 @@ export function RegisterForm({ initialType }: { initialType?: 'couple' | 'agency
       </fieldset>
 
       <div className="grid gap-6 sm:grid-cols-2">
-        <Field name="name" label="Your name" defaultValue={v.name} error={err('name')} autoComplete="name" />
-        <Field name="email" label="Email" type="email" defaultValue={v.email} error={err('email')} autoComplete="email" />
+        <Field name="name" label={t('name')} defaultValue={v.name} error={err('name')} autoComplete="name" />
+        <Field name="email" label={t('email')} type="email" defaultValue={v.email} error={err('email')} autoComplete="email" />
       </div>
       <Field
         name="password"
-        label="Password"
+        label={t('password')}
         type="password"
         error={err('password')}
         autoComplete="new-password"
-        hint="At least 8 characters"
+        hint={t('passwordHint')}
       />
       {type === 'couple' && (
         <Field
           name="weddingTitle"
-          label="Wedding name (optional)"
+          label={t('weddingTitle')}
           defaultValue={v.weddingTitle}
-          placeholder="Elena & Stefan's Wedding"
+          placeholder={t('weddingTitlePlaceholder')}
         />
       )}
       {type === 'agency' && (
-        <Field name="agencyName" label="Agency name" defaultValue={v.agencyName} error={err('agencyName')} autoComplete="organization" />
+        <Field name="agencyName" label={t('agencyName')} defaultValue={v.agencyName} error={err('agencyName')} autoComplete="organization" />
       )}
 
       <div className="flex flex-col items-center gap-4 pt-2">
         <Submit />
         <p className="text-sm text-charcoal/75">
-          Already have an account?{' '}
-          <Link href="/admin/login?redirect=%2Fdashboard" className="text-sage underline decoration-gold/50 underline-offset-4 hover:text-gold">
-            Sign in
-          </Link>
+          {t('haveAccount')}{' '}
+          <a href={loginHref(locale, '/dashboard')} className="text-sage underline decoration-gold/50 underline-offset-4 hover:text-gold">
+            {t('signIn')}
+          </a>
         </p>
       </div>
     </form>
@@ -131,11 +123,12 @@ function Field({
 }
 
 function Submit() {
+  const t = useTranslations('Register')
   const { pending } = useFormStatus()
   return (
     <button type="submit" disabled={pending} className={`${btnPrimary} min-w-72`}>
       {pending && <span aria-hidden className="size-4 animate-spin rounded-full border-2 border-ivory/40 border-t-ivory" />}
-      {pending ? 'Creating your workspace…' : 'Create account'}
+      {pending ? t('submitting') : t('submit')}
     </button>
   )
 }

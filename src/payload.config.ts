@@ -2,6 +2,8 @@ import { postgresAdapter } from '@payloadcms/db-postgres'
 import { lexicalEditor } from '@payloadcms/richtext-lexical'
 import { mcpPlugin } from '@payloadcms/plugin-mcp'
 import { s3Storage } from '@payloadcms/storage-s3'
+import { bg } from '@payloadcms/translations/languages/bg'
+import { en } from '@payloadcms/translations/languages/en'
 import path from 'path'
 import { buildConfig } from 'payload'
 import { fileURLToPath } from 'url'
@@ -16,7 +18,10 @@ import { BudgetItems } from './collections/BudgetItems'
 import { Guests } from './collections/Guests'
 import { Vendors } from './collections/Vendors'
 import { WeddingTimeline } from './collections/WeddingTimeline'
+import { Posts } from './collections/Posts'
+import { Categories } from './collections/Categories'
 import { weddingTools } from './mcp/weddingTools'
+import { DEFAULT_LOCALE, LOCALE_LABELS, LOCALES } from './i18n/locales'
 
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
@@ -53,8 +58,19 @@ export default buildConfig({
       beforeLogin: ['@/components/admin/WeddingLoginHeader#WeddingLoginHeader'],
     },
   },
-  collections: [Weddings, Tasks, BudgetItems, Locations, Vendors, Guests, WeddingTimeline, Users, Media],
+  collections: [Weddings, Tasks, BudgetItems, Locations, Vendors, Guests, WeddingTimeline, Posts, Categories, Users, Media],
   editor: lexicalEditor(),
+  /** Content languages: fields marked `localized: true` store one value per locale */
+  localization: {
+    locales: LOCALES.map((code) => ({ code, label: LOCALE_LABELS[code] })),
+    defaultLocale: DEFAULT_LOCALE,
+    fallback: true, // a missing Bulgarian value falls back to English
+  },
+  /** Admin panel UI languages (each user can switch in their account settings) */
+  i18n: {
+    supportedLanguages: { en, bg },
+    fallbackLanguage: DEFAULT_LOCALE,
+  },
   secret: process.env.PAYLOAD_SECRET || '',
   serverURL: process.env.NEXT_PUBLIC_SERVER_URL || '',
   typescript: {

@@ -1,45 +1,43 @@
 import type { Metadata } from 'next'
+import { getLocale, getTranslations } from 'next-intl/server'
 import { redirect } from 'next/navigation'
 
+import { loginHref, redirect as localeRedirect } from '@/i18n/navigation'
 import { getCurrentUser, resolveActiveWedding } from '@/lib/session'
 
-import { OnboardingWizard } from './OnboardingWizard'
+import { OnboardingChat } from './OnboardingChat'
 
-export const metadata: Metadata = { title: 'Set up your wedding' }
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('Onboarding')
+  return { title: t('metaTitle') }
+}
 
+/** Main onboarding: a conversation with Eve. The form lives at /onboarding/form. */
 export default async function OnboardingPage({
   searchParams,
 }: {
   searchParams: Promise<{ newClient?: string }>
 }) {
+  const locale = await getLocale()
   const user = await getCurrentUser()
-  if (!user) redirect('/admin/login?redirect=%2Fonboarding')
+  if (!user) redirect(loginHref(locale, '/onboarding'))
 
   const { newClient } = await searchParams
   const isPlanner = user.role === 'agency_planner' || user.role === 'super_admin'
   const creatingClient = isPlanner && newClient === 'true'
 
   const active = creatingClient ? null : await resolveActiveWedding(user)
-  if (active?.onboardingCompleted) redirect('/dashboard')
-  if (!active && !['agency_planner', 'couple', 'super_admin'].includes(user.role)) redirect('/dashboard')
+  if (active?.onboardingCompleted) localeRedirect({ href: '/dashboard', locale })
+  if (!active && !['agency_planner', 'couple', 'super_admin'].includes(user.role)) localeRedirect({ href: '/dashboard', locale })
 
   const agencyMode = isPlanner && (creatingClient || !active || active.mode === 'agency')
 
   return (
-    <OnboardingWizard
+    <OnboardingChat
+      userName={user.name}
       agencyMode={agencyMode}
-      wedding={
-        active
-          ? {
-              id: active.id,
-              title: active.title,
-              weddingDate: active.weddingDate ?? '',
-              city: active.city ?? '',
-              estimatedGuests: active.estimatedGuests ?? null,
-              currency: active.currency ?? 'EUR',
-            }
-          : null
-      }
+      newClient={creatingClient}
+      knownTitle={active && !active.onboardingCompleted ? active.title : null}
     />
   )
 }

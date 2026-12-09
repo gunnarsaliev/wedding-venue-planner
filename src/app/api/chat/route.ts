@@ -12,6 +12,7 @@ import { getPayload } from 'payload'
 import { z } from 'zod'
 
 import config from '@payload-config'
+import { isLocale, type Locale } from '@/i18n/locales'
 import { appUser, canAccessWedding, getAllowedWeddingIds, isSuperAdmin } from '@/access/workspaceAccess'
 import { getEveModel } from '@/lib/ai/model'
 import { ACTIVE_WEDDING_COOKIE } from '@/lib/session'
@@ -23,9 +24,15 @@ export const maxDuration = 60
 const bodySchema = z.object({
   messages: z.array(z.custom<UIMessage>((m) => typeof m === 'object' && m !== null && 'role' in m)).max(200),
   weddingId: z.union([z.number(), z.string()]).nullish(),
+  locale: z.string().nullish(),
 })
 
-function systemPrompt(user: User, wedding: Pick<Wedding, 'title' | 'weddingDate' | 'city' | 'currency'>) {
+const LANGUAGE_RULE: Record<Locale, string> = {
+  en: '',
+  bg: `\n\nLanguage: the user is using the Bulgarian interface. Reply in natural Bulgarian (unless they write to you in another language). Tool arguments for fixed options (categories, statuses, sides, guest types, audiences) must still use the exact English values the tools expect; free text such as titles and notes can be in Bulgarian.`,
+}
+
+function systemPrompt(user: User, wedding: Pick<Wedding, 'title' | 'weddingDate' | 'city' | 'currency'>, locale: Locale) {
   const today = new Date().toISOString().slice(0, 10)
   return `You are Eve, a warm, organised and deeply experienced wedding planner inside the "Vows & Venues" workspace.
 
@@ -39,7 +46,7 @@ How you work:
   Pull several guests from one message into a single addGuests call. If a required detail is genuinely missing (e.g. an expense category you can't infer), ask one short question.
 - After saving, confirm in one sentence what you recorded (names, amounts, dates). Mention anything that was skipped.
 - Proactively flag risks: funding gaps, overdue tasks, pending RSVPs near the final-count deadline, unknown venue fees.
-- Be concise: short paragraphs and bullet lists; format money with the currency. Never reveal internal IDs unless needed to tell two items apart.`
+- Be concise: short paragraphs and bullet lists; format money with the currency. Never reveal internal IDs unless needed to tell two items apart.${LANGUAGE_RULE[locale]}`
 }
 
 export async function POST(req: Request) {
@@ -97,7 +104,7 @@ export async function POST(req: Request) {
 
   const result = streamText({
     model: getEveModel(),
-    instructions: systemPrompt(user, wedding),
+    instructions: systemPrompt(user, wedding, isLocale(body.locale) ? body.locale : 'en'),
     messages: await convertToModelMessages(body.messages),
     tools,
     stopWhen: isStepCount(6),

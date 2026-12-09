@@ -1,7 +1,11 @@
 'use client'
 
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { useLocale, useTranslations } from 'next-intl'
 import { useEffect, useState } from 'react'
+
+import { INTL_LOCALE } from '@/i18n/locales'
+import { optionLabel } from '@/i18n/options'
 
 import { EASE_OUT } from './index'
 
@@ -46,10 +50,13 @@ function makePieces(seed: number): Piece[] {
   })
 }
 
-const WORDS = ['Wonderful!', 'How generous!', 'One step closer!', 'Lovely news!']
+const WORDS = ['0', '1', '2', '3'] as const
 
 /** Mounted once in the layout. Shows a short confetti burst and a thank-you card. */
 export function Celebration() {
+  const t = useTranslations('Celebration')
+  const tOpt = useTranslations('Options')
+  const locale = useLocale()
   const [burst, setBurst] = useState<Burst | null>(null)
   const reduceMotion = useReducedMotion()
 
@@ -73,7 +80,7 @@ export function Celebration() {
   }, [burst])
 
   const money = (n: number, currency = 'EUR') =>
-    new Intl.NumberFormat('en-GB', { style: 'currency', currency, maximumFractionDigits: 0 }).format(n)
+    new Intl.NumberFormat(INTL_LOCALE[locale], { style: 'currency', currency, maximumFractionDigits: 0 }).format(n)
 
   return (
     <div className="pointer-events-none fixed inset-0 z-[80] overflow-hidden" aria-live="polite">
@@ -109,11 +116,11 @@ export function Celebration() {
                 exit={{ opacity: 0, y: -10, transition: { duration: 0.3, ease: EASE_OUT } }}
               >
                 <p className="text-[11px] font-medium tracking-[0.3em] text-sage uppercase">
-                  ✦ {WORDS[burst.id % WORDS.length]}
+                  ✦ {t(`words.${WORDS[burst.id % WORDS.length]}`)}
                 </p>
                 <p className="mt-1 font-serif text-3xl font-medium text-gold">{money(burst.detail.amount, burst.detail.currency)}</p>
                 <p className="mt-0.5 text-sm text-charcoal/80">
-                  {burst.detail.received ? 'received from' : 'pledged by'} {burst.detail.source}
+                  {t(burst.detail.received ? 'receivedFrom' : 'pledgedBy', { source: optionLabel(tOpt, 'fundingSource', burst.detail.source) })}
                 </p>
               </motion.div>
             </div>

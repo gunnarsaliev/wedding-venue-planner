@@ -75,6 +75,8 @@ export interface Config {
     vendors: Vendor;
     guests: Guest;
     'wedding-timeline': WeddingTimeline;
+    posts: Post;
+    categories: Category;
     users: User;
     media: Media;
     'payload-mcp-api-keys': PayloadMcpApiKey;
@@ -83,7 +85,11 @@ export interface Config {
     'payload-preferences': PayloadPreference;
     'payload-migrations': PayloadMigration;
   };
-  collectionsJoins: {};
+  collectionsJoins: {
+    categories: {
+      posts: 'posts';
+    };
+  };
   collectionsSelect: {
     weddings: WeddingsSelect<false> | WeddingsSelect<true>;
     tasks: TasksSelect<false> | TasksSelect<true>;
@@ -92,6 +98,8 @@ export interface Config {
     vendors: VendorsSelect<false> | VendorsSelect<true>;
     guests: GuestsSelect<false> | GuestsSelect<true>;
     'wedding-timeline': WeddingTimelineSelect<false> | WeddingTimelineSelect<true>;
+    posts: PostsSelect<false> | PostsSelect<true>;
+    categories: CategoriesSelect<false> | CategoriesSelect<true>;
     users: UsersSelect<false> | UsersSelect<true>;
     media: MediaSelect<false> | MediaSelect<true>;
     'payload-mcp-api-keys': PayloadMcpApiKeysSelect<false> | PayloadMcpApiKeysSelect<true>;
@@ -103,10 +111,10 @@ export interface Config {
   db: {
     defaultIDType: number;
   };
-  fallbackLocale: null;
+  fallbackLocale: ('false' | 'none' | 'null') | false | null | ('en' | 'bg') | ('en' | 'bg')[];
   globals: {};
   globalsSelect: {};
-  locale: null;
+  locale: 'en' | 'bg';
   widgets: {
     collections: CollectionsWidget;
   };
@@ -349,6 +357,7 @@ export interface Location {
 export interface Media {
   id: number;
   alt: string;
+  _objectKey?: string | null;
   updatedAt: string;
   createdAt: string;
   url?: string | null;
@@ -464,6 +473,10 @@ export interface Guest {
    */
   wedding: number | Wedding;
   fullName: string;
+  /**
+   * Personal RSVP link: /rsvp/[wedding]/[slug]. Generated automatically.
+   */
+  slug?: string | null;
   email?: string | null;
   phone?: string | null;
   side?: ("Bride's Side" | "Groom's Side" | 'Mutual') | null;
@@ -497,6 +510,87 @@ export interface WeddingTimeline {
   audience?: ('Public Guest Program' | 'Behind-the-Scenes Vendor Only') | null;
   responsibleUser?: (number | null) | User;
   notes?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "posts".
+ */
+export interface Post {
+  id: number;
+  title: string;
+  /**
+   * When enabled, the slug will auto-generate from the title field on save and autosave.
+   */
+  generateSlug?: boolean | null;
+  /**
+   * Used in the URL. Locked by default: use Generate to rebuild it from the title, or unlock to edit. Cyrillic is transliterated (София → sofia).
+   */
+  slug: string;
+  /**
+   * Short summary for post cards and search results.
+   */
+  excerpt?: string | null;
+  featuredImage?: (number | null) | Media;
+  content: {
+    root: {
+      type: string;
+      children: {
+        type: any;
+        version: number;
+        [k: string]: unknown;
+      }[];
+      direction: ('ltr' | 'rtl') | null;
+      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+      indent: number;
+      version: number;
+    };
+    [k: string]: unknown;
+  };
+  categories?: (number | Category)[] | null;
+  /**
+   * A super admin. Defaults to you.
+   */
+  author?: (number | null) | User;
+  meta?: {
+    /**
+     * Defaults to the post title.
+     */
+    title?: string | null;
+    /**
+     * Defaults to the excerpt.
+     */
+    description?: string | null;
+  };
+  updatedAt: string;
+  createdAt: string;
+  _status?: ('draft' | 'published') | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "categories".
+ */
+export interface Category {
+  id: number;
+  title: string;
+  /**
+   * When enabled, the slug will auto-generate from the title field on save and autosave.
+   */
+  generateSlug?: boolean | null;
+  /**
+   * Used in the URL. Locked by default: use Generate to rebuild it from the title, or unlock to edit. Cyrillic is transliterated (София → sofia).
+   */
+  slug: string;
+  /**
+   * Optional intro shown on the category page.
+   */
+  description?: string | null;
+  posts?: {
+    docs?: (number | Post)[];
+    hasNextPage?: boolean;
+    totalDocs?: number;
+  };
   updatedAt: string;
   createdAt: string;
 }
@@ -703,6 +797,14 @@ export interface PayloadLockedDocument {
         value: number | WeddingTimeline;
       } | null)
     | ({
+        relationTo: 'posts';
+        value: number | Post;
+      } | null)
+    | ({
+        relationTo: 'categories';
+        value: number | Category;
+      } | null)
+    | ({
         relationTo: 'users';
         value: number | User;
       } | null)
@@ -907,6 +1009,7 @@ export interface VendorsSelect<T extends boolean = true> {
 export interface GuestsSelect<T extends boolean = true> {
   wedding?: T;
   fullName?: T;
+  slug?: T;
   email?: T;
   phone?: T;
   side?: T;
@@ -933,6 +1036,42 @@ export interface WeddingTimelineSelect<T extends boolean = true> {
   audience?: T;
   responsibleUser?: T;
   notes?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "posts_select".
+ */
+export interface PostsSelect<T extends boolean = true> {
+  title?: T;
+  generateSlug?: T;
+  slug?: T;
+  excerpt?: T;
+  featuredImage?: T;
+  content?: T;
+  categories?: T;
+  author?: T;
+  meta?:
+    | T
+    | {
+        title?: T;
+        description?: T;
+      };
+  updatedAt?: T;
+  createdAt?: T;
+  _status?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "categories_select".
+ */
+export interface CategoriesSelect<T extends boolean = true> {
+  title?: T;
+  generateSlug?: T;
+  slug?: T;
+  description?: T;
+  posts?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -969,6 +1108,7 @@ export interface UsersSelect<T extends boolean = true> {
  */
 export interface MediaSelect<T extends boolean = true> {
   alt?: T;
+  _objectKey?: T;
   updatedAt?: T;
   createdAt?: T;
   url?: T;

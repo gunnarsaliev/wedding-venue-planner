@@ -1,6 +1,7 @@
 'use client'
 
 import { AnimatePresence, motion } from 'motion/react'
+import { useTranslations } from 'next-intl'
 import React, { useEffect, useId, useRef } from 'react'
 import { createPortal } from 'react-dom'
 
@@ -27,6 +28,7 @@ export function Modal({
   size?: 'md' | 'lg' | 'xl'
   children: React.ReactNode
 }) {
+  const t = useTranslations('Common')
   const panelRef = useRef<HTMLDivElement>(null)
   const titleId = useId()
   const onCloseRef = useRef(onClose)
@@ -111,7 +113,7 @@ export function Modal({
               <button
                 type="button"
                 onClick={onClose}
-                aria-label="Close"
+                aria-label={t('close')}
                 className="-mt-1 -mr-2 flex size-9 shrink-0 items-center justify-center text-2xl leading-none text-charcoal/70 transition hover:rotate-90 hover:text-charcoal"
               >
                 ×

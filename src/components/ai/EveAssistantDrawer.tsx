@@ -4,39 +4,36 @@ import { useChat } from '@ai-sdk/react'
 import { getToolName, isToolUIPart, type UIMessage } from 'ai'
 import { AnimatePresence, motion } from 'motion/react'
 import { useRouter } from 'next/navigation'
+import { useLocale, useTranslations } from 'next-intl'
 import React, { useEffect, useRef, useState } from 'react'
 
 import { EASE_OUT } from '@/components/motion'
 import { celebrate } from '@/components/motion/Celebration'
 
+import { RichText } from './RichText'
+
 import { EVE_MUTATING_TOOLS, EVE_OPEN_COOKIE, EVE_OPEN_EVENT, EVE_WIDTH_CLOSED, EVE_WIDTH_OPEN } from '@/lib/eve'
 
 const MUTATING_TOOLS = new Set(EVE_MUTATING_TOOLS)
 
-const STARTERS = [
-  'Summarize our Total Funding vs. Expenses',
-  'Add guests: Aunt Maria and Uncle Ivan (Groom’s side, vegetarian)',
-  'The groom’s parents sent €2,000 for the wedding',
-  'Compare our venues (corkage, cake & room discounts)',
-  'What tasks should we tackle this week?',
-  'Help us write our wedding vows',
-]
+const STARTERS = ['s1', 's2', 's3', 's4', 's5', 's6'] as const
 
-const TOOL_LABELS: Record<string, [running: string, done: string]> = {
-  getWeddingOverview: ['Reviewing your workspace…', 'Reviewed your workspace'],
-  listGuests: ['Checking the guest list…', 'Checked the guest list'],
-  addGuests: ['Adding guests…', 'Guests added'],
-  updateGuest: ['Updating a guest…', 'Guest updated'],
-  listTasks: ['Checking your checklist…', 'Checked your checklist'],
-  addTask: ['Adding a task…', 'Task added'],
-  updateTask: ['Updating a task…', 'Task updated'],
-  listBudget: ['Reviewing your budget…', 'Reviewed your budget'],
-  logFunding: ['Recording funding…', 'Funding recorded'],
-  logExpense: ['Recording an expense…', 'Expense recorded'],
-  compareVenues: ['Comparing venues…', 'Compared venues'],
-  getTimeline: ['Checking the timeline…', 'Checked the timeline'],
-  addTimelineItem: ['Updating the timeline…', 'Timeline updated'],
-}
+/** Tools with a progress label in the `Eve.tools` messages. */
+const TOOL_NAMES = new Set([
+  'getWeddingOverview',
+  'listGuests',
+  'addGuests',
+  'updateGuest',
+  'listTasks',
+  'addTask',
+  'updateTask',
+  'listBudget',
+  'logFunding',
+  'logExpense',
+  'compareVenues',
+  'getTimeline',
+  'addTimelineItem',
+])
 
 const DESKTOP_OPEN = EVE_WIDTH_OPEN
 const DESKTOP_CLOSED = EVE_WIDTH_CLOSED
@@ -53,7 +50,7 @@ function loadHistory(): string[] {
   }
 }
 
-type Props = { userName: string; weddingId: number | null; weddingTitle: string | null; currency?: string; initialOpen: boolean }
+export type EveAssistantDrawerProps = { userName: string; weddingId: number | null; weddingTitle: string | null; currency?: string; initialOpen: boolean }
 
 /** Reads the MCP text result of a tool call (`{ content: [{ type: 'text', text }] }`) as JSON. */
 function toolResult(output: unknown): Record<string, unknown> | null {
@@ -65,8 +62,10 @@ function toolResult(output: unknown): Record<string, unknown> | null {
   }
 }
 
-export function EveAssistantDrawer({ userName, weddingId, weddingTitle, currency = 'EUR', initialOpen }: Props) {
+export function EveAssistantDrawer({ userName, weddingId, weddingTitle, currency = 'EUR', initialOpen }: EveAssistantDrawerProps) {
   const router = useRouter()
+  const t = useTranslations('Eve')
+  const locale = useLocale()
   const [desktopOpen, setDesktopOpen] = useState(initialOpen)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [input, setInput] = useState('')
@@ -92,7 +91,7 @@ export function EveAssistantDrawer({ userName, weddingId, weddingTitle, currency
         const input = (p.input ?? {}) as { receivedAmount?: number; pledgedAmount?: number; fundingSource?: string }
         const amount = input.receivedAmount ?? input.pledgedAmount ?? 0
         if (result?.ok !== false && amount > 0) {
-          celebrate({ amount, source: input.fundingSource ?? 'a contributor', received: input.receivedAmount !== undefined, currency })
+          celebrate({ amount, source: input.fundingSource ?? t('aContributor'), received: input.receivedAmount !== undefined, currency })
         }
       }
     },
@@ -136,7 +135,7 @@ export function EveAssistantDrawer({ userName, weddingId, weddingTitle, currency
     const trimmed = text.trim()
     if (!trimmed || busy) return
     clearError()
-    sendMessage({ text: trimmed }, { body: { weddingId } })
+    sendMessage({ text: trimmed }, { body: { weddingId, locale } })
     setInput('')
 
     const history = (historyRef.current ??= loadHistory())
@@ -183,10 +182,10 @@ export function EveAssistantDrawer({ userName, weddingId, weddingTitle, currency
       <div className="flex items-center justify-between border-b border-linen px-5 py-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
         <div className="min-w-0">
           <p className="font-serif text-2xl leading-none font-medium">
-            Eve <span className="text-gold">✦</span>
+            {t('name')} <span className="text-gold">✦</span>
           </p>
           <p className="mt-1 truncate text-[11px] tracking-[0.12em] text-charcoal/70 uppercase">
-            {weddingTitle ? `Planning · ${weddingTitle}` : 'Your planning assistant'}
+            {weddingTitle ? t('planning', { title: weddingTitle }) : t('assistant')}
           </p>
         </div>
         <button
@@ -195,7 +194,7 @@ export function EveAssistantDrawer({ userName, weddingId, weddingTitle, currency
             setDesktopOpen(false)
             setMobileOpen(false)
           }}
-          aria-label="Close Eve"
+          aria-label={t('close')}
           className="-mr-2 flex size-11 items-center justify-center text-2xl leading-none text-charcoal/70 transition hover:rotate-90 hover:text-charcoal"
         >
           ×
@@ -206,12 +205,11 @@ export function EveAssistantDrawer({ userName, weddingId, weddingTitle, currency
         {messages.length === 0 && (
           <div>
             <p className="font-serif text-lg leading-snug">
-              Hello {userName.split(' ')[0]}. I can check your budget, compare venues, keep your
-              checklist moving and help with vows and vendor emails.
+              {t('hello', { name: userName.split(' ')[0] })}
             </p>
             {weddingId ? (
               <ul className="mt-5 space-y-2">
-                {STARTERS.map((s, i) => (
+                {STARTERS.map((key) => t(`starters.${key}`)).map((s, i) => (
                   <motion.li key={s} initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0, transition: { delay: 0.05 * i, duration: 0.4, ease: EASE_OUT } }}>
                     <button
                       type="button"
@@ -224,7 +222,7 @@ export function EveAssistantDrawer({ userName, weddingId, weddingTitle, currency
                 ))}
               </ul>
             ) : (
-              <p className="mt-4 text-sm text-charcoal/75">Create or select a wedding on the dashboard to get started.</p>
+              <p className="mt-4 text-sm text-charcoal/75">{t('noWedding')}</p>
             )}
           </div>
         )}
@@ -254,13 +252,13 @@ export function EveAssistantDrawer({ userName, weddingId, weddingTitle, currency
                   />
                 ))}
               </span>
-              Eve is thinking…
+              {t('thinking')}
             </motion.p>
           )}
         </AnimatePresence>
         {error && (
           <p role="alert" className="border-l-2 border-red-700/60 bg-red-50/60 px-3 py-2 text-sm text-red-900">
-            Eve couldn’t respond just now. Please try again.
+            {t('error')}
           </p>
         )}
       </div>
@@ -274,7 +272,7 @@ export function EveAssistantDrawer({ userName, weddingId, weddingTitle, currency
       >
         <div className="flex items-end gap-2 border border-linen bg-white p-2 focus-within:border-sage">
           <label htmlFor="eve-input" className="sr-only">
-            Message Eve
+            {t('messageLabel')}
           </label>
           <textarea
             id="eve-input"
@@ -292,12 +290,12 @@ export function EveAssistantDrawer({ userName, weddingId, weddingTitle, currency
                 if (navigateHistory(e.key === 'ArrowUp' ? 'up' : 'down', e.currentTarget)) e.preventDefault()
               }
             }}
-            placeholder={weddingId ? 'Ask Eve anything… (↑ for previous)' : 'No wedding selected'}
+            placeholder={weddingId ? t('placeholder') : t('noWeddingSelected')}
             className="max-h-32 min-h-[2.25rem] flex-1 resize-none bg-transparent px-2 py-1.5 text-base focus:outline-none sm:text-sm"
           />
           {busy ? (
             <button type="button" onClick={stop} className="min-h-10 shrink-0 bg-charcoal px-3 py-2 text-[11px] tracking-[0.15em] text-ivory uppercase">
-              Stop
+              {t('stop')}
             </button>
           ) : (
             <button
@@ -305,7 +303,7 @@ export function EveAssistantDrawer({ userName, weddingId, weddingTitle, currency
               disabled={!input.trim() || !weddingId}
               className="min-h-10 shrink-0 bg-sage px-3 py-2 text-[11px] tracking-[0.15em] text-ivory uppercase transition hover:bg-sage-dark active:scale-95 disabled:opacity-40"
             >
-              Send
+              {t('send')}
             </button>
           )}
         </div>
@@ -317,7 +315,7 @@ export function EveAssistantDrawer({ userName, weddingId, weddingTitle, currency
     <>
       {/* Desktop: docked right-hand panel / vertical tab */}
       <aside
-        aria-label="Eve, AI wedding assistant"
+        aria-label={t('region')}
         className="fixed inset-y-0 right-0 z-40 hidden border-l border-linen shadow-[-12px_0_32px_-24px_rgba(44,42,41,0.3)] transition-[width] duration-300 lg:block"
         style={{ width: desktopOpen ? DESKTOP_OPEN : DESKTOP_CLOSED }}
       >
@@ -332,10 +330,10 @@ export function EveAssistantDrawer({ userName, weddingId, weddingTitle, currency
               setTimeout(() => inputRef.current?.focus(), 320)
             }}
             className="flex h-full w-full flex-col items-center justify-center gap-3 bg-paper text-sage transition hover:bg-ivory hover:text-gold"
-            aria-label="Open Eve, your AI wedding assistant"
+            aria-label={t('open')}
           >
             <span className="text-gold">✦</span>
-            <span className="text-[11px] tracking-[0.3em] uppercase [writing-mode:vertical-rl]">Ask Eve</span>
+            <span className="text-[11px] tracking-[0.3em] uppercase [writing-mode:vertical-rl]">{t('ask')}</span>
           </button>
         )}
       </aside>
@@ -355,7 +353,7 @@ export function EveAssistantDrawer({ userName, weddingId, weddingTitle, currency
             <motion.div
               role="dialog"
               aria-modal="true"
-              aria-label="Eve, AI wedding assistant"
+              aria-label={t('region')}
               className="absolute inset-x-0 bottom-0 h-[100dvh] overflow-hidden sm:inset-y-0 sm:right-0 sm:left-auto sm:w-full sm:max-w-md"
               initial={{ y: '100%' }}
               animate={{ y: 0, transition: { type: 'spring', stiffness: 320, damping: 34 } }}
@@ -371,6 +369,7 @@ export function EveAssistantDrawer({ userName, weddingId, weddingTitle, currency
 }
 
 function Message({ message }: { message: UIMessage }) {
+  const t = useTranslations('Eve')
   const isUser = message.role === 'user'
   return (
     <div className={isUser ? 'flex justify-end' : ''}>
@@ -381,13 +380,15 @@ function Message({ message }: { message: UIMessage }) {
           }
           if (isToolUIPart(part)) {
             const name = getToolName(part)
-            const [running, done] = TOOL_LABELS[name] ?? ['Working…', 'Done']
+            const [running, done] = TOOL_NAMES.has(name)
+              ? [t(`tools.${name}.running` as 'tools.addGuests.running'), t(`tools.${name}.done` as 'tools.addGuests.done')]
+              : [t('working'), t('done')]
             const finished = part.state === 'output-available'
             const failed = part.state === 'output-error'
             return (
               <p key={i} className="flex items-center gap-2 text-[11px] tracking-[0.1em] text-charcoal/70 uppercase">
                 <span className={`size-1.5 rounded-full ${failed ? 'bg-red-700' : finished ? 'bg-sage' : 'animate-pulse bg-gold'}`} />
-                {failed ? 'Couldn’t complete that step' : finished ? done : running}
+                {failed ? t('stepFailed') : finished ? done : running}
               </p>
             )
           }
@@ -395,47 +396,5 @@ function Message({ message }: { message: UIMessage }) {
         })}
       </div>
     </div>
-  )
-}
-
-/** Minimal, safe markdown: paragraphs, bullet/numbered lists, **bold**, headings. */
-function RichText({ text }: { text: string }) {
-  const blocks = text.trim().split(/\n{2,}/)
-  return (
-    <>
-      {blocks.map((block, bi) => {
-        const lines = block.split('\n')
-        if (lines.every((l) => /^\s*([-*•]|\d+\.)\s+/.test(l))) {
-          const ordered = /^\s*\d+\./.test(lines[0])
-          const Tag = ordered ? 'ol' : 'ul'
-          return (
-            <Tag key={bi} className={`space-y-1 pl-5 ${ordered ? 'list-decimal' : 'list-disc marker:text-gold'}`}>
-              {lines.map((l, li) => (
-                <li key={li}>{inline(l.replace(/^\s*([-*•]|\d+\.)\s+/, ''))}</li>
-              ))}
-            </Tag>
-          )
-        }
-        const heading = block.match(/^#{1,4}\s+(.*)$/)
-        if (heading && lines.length === 1) {
-          return (
-            <p key={bi} className="font-serif text-lg font-medium">
-              {inline(heading[1])}
-            </p>
-          )
-        }
-        return (
-          <p key={bi} className="whitespace-pre-wrap">
-            {inline(block)}
-          </p>
-        )
-      })}
-    </>
-  )
-}
-
-function inline(text: string): React.ReactNode[] {
-  return text.split(/(\*\*[^*]+\*\*)/g).map((seg, i) =>
-    seg.startsWith('**') && seg.endsWith('**') ? <strong key={i}>{seg.slice(2, -2)}</strong> : seg,
   )
 }
