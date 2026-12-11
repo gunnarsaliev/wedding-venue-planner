@@ -1,6 +1,6 @@
-import type { Access, CollectionConfig } from 'payload'
+import type { Access, CollectionConfig, FieldAccess } from 'payload'
 
-import { appUser, isSuperAdmin, weddingMembershipWhere } from '../access/workspaceAccess'
+import { appUser, canManageTeam, isSuperAdmin, weddingMembershipWhere } from '../access/workspaceAccess'
 import { revalidateWeddingAfterChange, revalidateWeddingAfterDelete } from '../lib/cache/hooks'
 import { CURRENCIES, PRIORITIES } from '../lib/constants'
 import { relId } from '../lib/relation'
@@ -33,6 +33,9 @@ const deleteWeddings: Access = ({ req }) => {
   return { owner: { equals: user.id } }
 }
 
+/** Membership grants access to everything in the wedding, so coordinators can't change it. */
+const teamManagersOnly: FieldAccess = ({ req, doc }) => canManageTeam(req.user, doc)
+
 export const Weddings: CollectionConfig = {
   slug: 'weddings',
   admin: {
@@ -52,7 +55,8 @@ export const Weddings: CollectionConfig = {
     // Remove the workspace's child records first (their `wedding` link is required)
     beforeDelete: [
       async ({ id, req }) => {
-        const children = ['tasks', 'budget-items', 'guests', 'vendors', 'wedding-timeline', 'locations'] as const
+        // Order matters: rules and reservations point at guests/gifts, guests point at tables
+        const children = ['eve-chats', 'team-invites', 'seating-rules', 'gift-reservations', 'gifts', 'guests', 'seating-tables', 'tasks', 'budget-items', 'vendors', 'wedding-timeline', 'locations'] as const
         for (const collection of children) {
           await req.payload.delete({
             collection,
@@ -151,6 +155,28 @@ export const Weddings: CollectionConfig = {
       ],
     },
     {
+      name: 'giftList',
+      label: { en: 'Gift list', bg: 'Списък с подаръци' },
+      type: 'group',
+      fields: [
+        { name: 'enabled', label: { en: 'Show the gift list to guests', bg: 'Покажи списъка с подаръци на гостите' }, type: 'checkbox', defaultValue: false },
+        {
+          name: 'surprise',
+          label: { en: 'Keep it a surprise (hide who reserved what)', bg: 'Изненада (скрий кой какво е резервирал)' },
+          type: 'checkbox',
+          defaultValue: true,
+        },
+        { name: 'note', label: { en: 'Note to guests', bg: 'Бележка към гостите' }, type: 'textarea', maxLength: 1000 },
+        {
+          name: 'paymentDetails',
+          label: { en: 'How to send money gifts', bg: 'Как да се изпратят парични подаръци' },
+          type: 'textarea',
+          maxLength: 600,
+          admin: { description: { en: 'IBAN, Revolut tag, etc. Shown to guests after they pledge to a fund.', bg: 'IBAN, Revolut и др. Показва се на гостите след обещание към фонд.' } },
+        },
+      ],
+    },
+    {
       name: 'selectedPriorities',
       type: 'select',
       hasMany: true,
@@ -168,8 +194,8 @@ export const Weddings: CollectionConfig = {
       },
       admin: { position: 'sidebar' },
     },
-    { name: 'coupleUsers', type: 'relationship', relationTo: 'users', hasMany: true, admin: { position: 'sidebar' } },
-    { name: 'teamUsers', type: 'relationship', relationTo: 'users', hasMany: true, admin: { position: 'sidebar' } },
+    { name: 'coupleUsers', type: 'relationship', relationTo: 'users', hasMany: true, access: { update: teamManagersOnly }, admin: { position: 'sidebar' } },
+    { name: 'teamUsers', type: 'relationship', relationTo: 'users', hasMany: true, access: { update: teamManagersOnly }, admin: { position: 'sidebar' } },
     {
       name: 'onboardingCompleted',
       type: 'checkbox',

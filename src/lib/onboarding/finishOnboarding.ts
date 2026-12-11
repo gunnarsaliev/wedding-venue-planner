@@ -1,6 +1,5 @@
 import 'server-only'
 
-import { randomBytes } from 'crypto'
 import { cookies } from 'next/headers'
 import type { Payload } from 'payload'
 
@@ -10,6 +9,7 @@ import type { Currency, ExpenseCategory, Priority } from '@/lib/constants'
 import { relIds } from '@/lib/relation'
 import { seedWeddingBudget, seedWeddingTasks, seedWeddingTimeline } from '@/lib/seedWeddingData'
 import { ACTIVE_WEDDING_COOKIE } from '@/lib/session'
+import { createInvite } from '@/lib/team/service'
 import type { User } from '@/payload-types'
 
 /** Everything onboarding collects, whether from the form wizard or the chat. */
@@ -37,25 +37,17 @@ export type OnboardingResult = { ok: true; weddingId: number } | { ok: false; er
 /** Roles that may create a wedding of their own. */
 export const canCreateWedding = (user: User) => ['agency_planner', 'couple', 'super_admin'].includes(user.role)
 
-/** Links an existing account by email, or creates one the person can claim via "Forgot password". */
-async function findOrInviteUser(
-  payload: Payload,
-  { name, email, role }: { name?: string | null; email: string; role: 'couple' | 'coordinator' },
-): Promise<number> {
-  const found = await payload.find({
+/** The existing account with this email, if any. */
+async function findUserId(payload: Payload, email: string): Promise<number | null> {
+  const { docs } = await payload.find({
     collection: 'users',
-    where: { email: { equals: email } },
+    where: { email: { equals: email.trim().toLowerCase() } },
     limit: 1,
     depth: 0,
+    select: {},
     overrideAccess: true,
   })
-  if (found.docs[0]) return found.docs[0].id
-  const user = await payload.create({
-    collection: 'users',
-    data: { email, name: name || email.split('@')[0], role, password: randomBytes(24).toString('base64url') },
-    overrideAccess: true,
-  })
-  return user.id
+  return docs[0]?.id ?? null
 }
 
 /**
@@ -100,11 +92,17 @@ export async function finishOnboarding({
     const current = await payload.findByID({ collection: 'weddings', id: weddingId, depth: 0, overrideAccess: true })
     const coupleUsers = new Set(relIds(current.coupleUsers))
     const teamUsers = new Set(relIds(current.teamUsers))
-    if (input.partnerEmail) {
-      coupleUsers.add(await findOrInviteUser(payload, { name: input.partnerName, email: input.partnerEmail, role: 'couple' }))
-    }
-    if (input.coordinatorEmail) {
-      teamUsers.add(await findOrInviteUser(payload, { name: input.coordinatorName, email: input.coordinatorEmail, role: 'coordinator' }))
+    // People with an account join right away; the rest get an invite, and the
+    // planner picks up its link on the Team page.
+    const contacts = [
+      { name: input.partnerName, email: input.partnerEmail, role: 'couple', members: coupleUsers },
+      { name: input.coordinatorName, email: input.coordinatorEmail, role: 'coordinator', members: teamUsers },
+    ] as const
+    for (const { name, email, role, members } of contacts) {
+      if (!email) continue
+      const existing = await findUserId(payload, email)
+      if (existing) members.add(existing)
+      else await createInvite(payload, { weddingId, name: name || email.split('@')[0], email, role, invitedBy: user.id })
     }
 
     const weddingDate = input.weddingDate ? new Date(input.weddingDate).toISOString() : null

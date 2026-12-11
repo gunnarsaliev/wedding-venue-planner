@@ -108,6 +108,22 @@ export async function canAccessWedding(
   return ids.includes(Number(weddingId))
 }
 
+/**
+ * Who may invite and remove team members: the owner, the couple, agency
+ * planners working on the wedding, and super admins.
+ */
+export function canManageTeam(
+  user: unknown,
+  wedding: { owner?: unknown; coupleUsers?: unknown; teamUsers?: unknown } | null | undefined,
+): boolean {
+  const account = appUser(user)
+  if (!account || !wedding) return false
+  if (isSuperAdmin(account)) return true
+  if (account.role === 'vendor') return false
+  if (relId(wedding.owner) === account.id || relIds(wedding.coupleUsers).includes(account.id)) return true
+  return account.role === 'agency_planner' && relIds(wedding.teamUsers).includes(account.id)
+}
+
 /* ------------------------------------------------------------------ */
 /* Child-collection access factory                                     */
 /* ------------------------------------------------------------------ */

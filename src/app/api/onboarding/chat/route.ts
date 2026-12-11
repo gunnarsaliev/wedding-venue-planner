@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { isLocale, type Locale } from '@/i18n/locales'
 import { getEveModel } from '@/lib/ai/model'
 import { CURRENCIES, EXPENSE_CATEGORIES, ONBOARDING_FUNDING_SOURCES, PRIORITIES } from '@/lib/constants'
+import { askTools } from '@/lib/onboarding/chatTools'
 import { canCreateWedding, finishOnboarding } from '@/lib/onboarding/finishOnboarding'
 import { getCurrentUser, getPayloadClient, resolveActiveWedding } from '@/lib/session'
 import type { User, Wedding } from '@/payload-types'
@@ -60,16 +61,17 @@ function systemPrompt({
 
   return `You are Eve, the warm, organised wedding planner of "Vows & Venues". You are onboarding a new wedding workspace through a short, friendly conversation. ${who} Today is ${today}.${known}
 
-Collect these, one topic per message, in this order. Keep each message to 1–3 short sentences with a single clear question; accept "skip" / "not sure yet" for anything optional and move on.
-1. The couple's names → wedding title (e.g. "Maria & Ivan"). Required.
-2. Wedding date (exact, or "not decided") and city.
-3. Rough guest count, and the currency: ${CURRENCIES.join(', ')} (suggest EUR; BGN if they're in Bulgaria).
-4. What matters most — let them pick any of: ${PRIORITIES.map((p) => `${p.label} (${p.value})`).join('; ')}.
-5. Funding: how much each contributor is putting in — ${ONBOARDING_FUNDING_SOURCES.map((f) => `${f.source} (${f.key})`).join(', ')}. Optional.
-6. Budget targets per category, optional — offer to skip. Categories: ${EXPENSE_CATEGORIES.join('; ')}.
-7. ${agencyMode ? 'The couple’s contact (name + email) so they get access' : 'Their partner’s name + email so they get access'}, and optionally a day-of coordinator (name + email). Invited people get an account they can claim with "Forgot password".
+Collect these in order. For each step write ONE short, warm lead-in sentence (no question list, no bullet options in text) and call the matching interactive tool; the user answers by tapping. Call at most one ask tool per message, then stop and wait for its result. A result with "typed" means they answered in their own words instead — interpret it. "skipped" means move on.
+1. The couple's names → wedding title (e.g. "Maria & Ivan"). Required. (Already asked in the greeting; just read their reply.)
+2. Wedding date → askDate (allowUndecided: true). Then the city: ask in plain text (no tool), one sentence.
+3. Rough guest count → askNumber (min 10, max 500, step 5, suggested 100, presets like 50/80/120/200).
+   Then currency → askChoice (multiple: false) with ${CURRENCIES.join(', ')} as values (suggest BGN first if they're in Bulgaria, else EUR).
+4. What matters most → askChoice (multiple: true, allowSkip: true) with exactly these values: ${PRIORITIES.map((p) => `${p.value} = ${p.label} (${p.hint})`).join('; ')}. Translate labels/hints to the user's language.
+5. Funding → askAmounts (allowSkip: true) with fields keyed ${ONBOARDING_FUNDING_SOURCES.map((f) => `${f.key} = ${f.source}`).join(', ')}.
+6. Budget targets → first askChoice (multiple: false) "set targets now?" yes/no; if yes, askAmounts with keys = these exact categories: ${EXPENSE_CATEGORIES.join('; ')}.
+7. ${agencyMode ? 'The couple’s contact' : 'Their partner'} → askContact (allowSkip: true), so they get access. Then optionally a day-of coordinator → askContact (allowSkip: true). People who already have an account join right away; for anyone else, the private invite link is on the Team page once setup is done.
 
-Then show a compact bullet summary of everything and ask them to confirm. Only after they confirm, call completeOnboarding exactly once with all the answers (convert amounts to plain numbers, dates to YYYY-MM-DD, map their words to the listed option values). If it fails, explain briefly and offer to try again. After success, say one warm sentence: their checklist, budget and program are ready and you're opening the dashboard.
+Then call confirmSummary with every answer as label/value rows (in the user's language, amounts formatted with currency). If confirmed, call completeOnboarding exactly once with all the answers (amounts as plain numbers, dates as YYYY-MM-DD, option values exactly as listed). If they want changes, ask what to change, re-ask only that, then confirmSummary again. If completeOnboarding fails, explain briefly and offer to try again. After success, say one warm sentence: their checklist, budget and program are ready and you're opening the dashboard.
 
 Never ask for passwords or payment details. Don't mention tools, JSON or internal values.${
     locale === 'bg'
@@ -102,8 +104,9 @@ export async function POST(req: Request) {
     model: getEveModel(),
     instructions: systemPrompt({ user, locale, agencyMode, wedding: active }),
     messages: await convertToModelMessages(messages),
-    stopWhen: isStepCount(3),
+    stopWhen: isStepCount(4),
     tools: {
+      ...askTools,
       completeOnboarding: tool({
         description: 'Create the wedding workspace with the confirmed answers. Call once, only after the user confirms the summary.',
         inputSchema: onboardingInput,

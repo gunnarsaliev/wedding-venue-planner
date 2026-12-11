@@ -15,10 +15,16 @@ import { Locations } from './collections/Locations'
 import { Weddings } from './collections/Weddings'
 import { Tasks } from './collections/Tasks'
 import { BudgetItems } from './collections/BudgetItems'
+import { GiftReservations } from './collections/GiftReservations'
+import { Gifts } from './collections/Gifts'
 import { Guests } from './collections/Guests'
+import { SeatingRules } from './collections/SeatingRules'
+import { SeatingTables } from './collections/SeatingTables'
+import { TeamInvites } from './collections/TeamInvites'
 import { Vendors } from './collections/Vendors'
 import { WeddingTimeline } from './collections/WeddingTimeline'
 import { ContactMessages } from './collections/ContactMessages'
+import { EveChats } from './collections/EveChats'
 import { Faqs } from './collections/Faqs'
 import { Pages } from './collections/Pages'
 import { Posts } from './collections/Posts'
@@ -61,7 +67,7 @@ export default buildConfig({
       beforeLogin: ['@/components/admin/WeddingLoginHeader#WeddingLoginHeader'],
     },
   },
-  collections: [Weddings, Tasks, BudgetItems, Locations, Vendors, Guests, WeddingTimeline, Posts, Categories, Pages, Faqs, ContactMessages, Users, Media],
+  collections: [Weddings, Tasks, BudgetItems, Locations, Vendors, Guests, SeatingTables, SeatingRules, Gifts, GiftReservations, WeddingTimeline, Posts, Categories, Pages, Faqs, ContactMessages, Users, TeamInvites, EveChats, Media],
   editor: lexicalEditor(),
   /** Content languages: fields marked `localized: true` store one value per locale */
   localization: {

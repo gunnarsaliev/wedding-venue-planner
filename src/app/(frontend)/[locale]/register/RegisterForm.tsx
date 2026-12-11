@@ -1,5 +1,6 @@
 'use client'
 
+import NextLink from 'next/link'
 import { useLocale, useTranslations } from 'next-intl'
 import { useActionState, useState } from 'react'
 import { useFormStatus } from 'react-dom'
@@ -58,6 +59,16 @@ export function RegisterForm({ initialType }: { initialType?: 'couple' | 'agency
       <div className="grid gap-6 sm:grid-cols-2">
         <Field name="name" label={t('name')} defaultValue={v.name} error={err('name')} autoComplete="name" />
         <Field name="email" label={t('email')} type="email" defaultValue={v.email} error={err('email')} autoComplete="email" />
+        {state.emailTaken && (
+          <p className="-mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            <a href={loginHref(locale, '/dashboard')} className="text-sage underline decoration-gold/50 underline-offset-4 hover:text-gold">
+              {t('signInExisting')}
+            </a>
+            <NextLink href="/admin/forgot" className="text-sage underline decoration-gold/50 underline-offset-4 hover:text-gold">
+              {t('forgotPassword')}
+            </NextLink>
+          </p>
+        )}
       </div>
       <Field
         name="password"

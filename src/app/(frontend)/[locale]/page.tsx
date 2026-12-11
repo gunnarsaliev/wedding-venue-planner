@@ -1,12 +1,23 @@
+import type { Metadata } from 'next'
 import { getLocale, getTranslations } from 'next-intl/server'
 
 import { AmbientGlow, Float, Reveal, Stagger, StaggerItem } from '@/components/motion'
 import { Rings } from '@/components/ui/Rings'
 import { btnPrimary, btnSecondary, cardCls, eyebrowCls } from '@/components/ui/styles'
 import { Link, loginHref } from '@/i18n/navigation'
+import { isLocale } from '@/i18n/locales'
+import { absoluteUrl, organizationJsonLd, orgId, pageMetadata, SITE_NAME, websiteId } from '@/lib/seo'
 import { getCurrentUser } from '@/lib/session'
+import { JsonLd } from '@/components/site/JsonLd'
 
 const FEATURES = ['venues', 'budget', 'checklist', 'guests'] as const
+
+export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
+  const { locale } = await params
+  if (!isLocale(locale)) return {}
+  const t = await getTranslations({ locale, namespace: 'Metadata' })
+  return { ...pageMetadata({ title: t('titleDefault'), description: t('description'), href: '/', locale }), title: { absolute: t('titleDefault') } }
+}
 
 export default async function HomePage() {
   const [user, t, locale] = await Promise.all([
@@ -15,8 +26,25 @@ export default async function HomePage() {
     getLocale(),
   ])
 
+  const home = absoluteUrl('/', locale as 'en' | 'bg')
   return (
     <>
+      <JsonLd
+        data={[
+          organizationJsonLd(locale as 'en' | 'bg', t('intro')),
+          { '@context': 'https://schema.org', '@type': 'WebSite', '@id': websiteId(), name: SITE_NAME, url: home, inLanguage: ['en', 'bg'], publisher: { '@id': orgId() } },
+          {
+            '@context': 'https://schema.org',
+            '@type': 'SoftwareApplication',
+            name: SITE_NAME,
+            applicationCategory: 'LifestyleApplication',
+            operatingSystem: 'Web',
+            url: home,
+            publisher: { '@id': orgId() },
+            offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' },
+          },
+        ]}
+      />
       <section className="relative overflow-hidden">
         <AmbientGlow />
         <Stagger

@@ -1,4 +1,6 @@
 @import 'tailwindcss';
+/* Iconify icons as CSS (Phosphor set, @iconify-json/ph): class="icon-[ph--heart]", sized by font-size, coloured by text colour */
+@plugin '@iconify/tailwind4';
 
 @theme {
   --color-ivory: #faf8f5;
@@ -101,5 +103,101 @@
   }
   .card-lift:hover {
     transform: none;
+  }
+}
+
+/* Editorial typography for CMS rich text (pages, posts, FAQ answers) */
+@layer components {
+  .cms-prose {
+    font-size: 1.0625rem;
+    line-height: 1.75;
+    color: color-mix(in srgb, var(--color-charcoal) 88%, transparent);
+  }
+  .cms-prose > * + * {
+    margin-top: 1.1em;
+  }
+  .cms-prose h2,
+  .cms-prose h3,
+  .cms-prose h4 {
+    font-family: var(--font-serif);
+    font-weight: 500;
+    line-height: 1.2;
+    color: var(--color-charcoal);
+    margin-top: 2em;
+  }
+  .cms-prose h2 {
+    font-size: 1.85rem;
+  }
+  .cms-prose h3 {
+    font-size: 1.4rem;
+  }
+  .cms-prose h4 {
+    font-size: 1.15rem;
+  }
+  .cms-prose a {
+    color: var(--color-sage);
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, var(--color-gold) 50%, transparent);
+    text-underline-offset: 4px;
+  }
+  .cms-prose a:hover {
+    color: var(--color-gold);
+  }
+  .cms-prose ul,
+  .cms-prose ol {
+    padding-left: 1.4em;
+  }
+  .cms-prose ul {
+    list-style: disc;
+  }
+  .cms-prose ol {
+    list-style: decimal;
+  }
+  .cms-prose li + li {
+    margin-top: 0.4em;
+  }
+  .cms-prose li::marker {
+    color: var(--color-gold);
+  }
+  .cms-prose blockquote {
+    border-left: 2px solid var(--color-gold);
+    padding-left: 1.2em;
+    font-family: var(--font-serif);
+    font-style: italic;
+    font-size: 1.2rem;
+  }
+  .cms-prose hr {
+    border-color: var(--color-linen);
+    margin: 2.5em 0;
+  }
+  .cms-prose strong {
+    color: var(--color-charcoal);
+    font-weight: 600;
+  }
+  .cms-prose img {
+    margin: 2em 0;
+  }
+}
+
+/* Printable pages (seating chart): print only the .print-area, nothing from the app chrome */
+@media print {
+  body:has(.print-area) * {
+    visibility: hidden;
+  }
+  body:has(.print-area) .print-area,
+  body:has(.print-area) .print-area * {
+    visibility: visible;
+  }
+  body:has(.print-area) .print-area {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+  }
+  body:has(.print-area) {
+    background: white;
+  }
+  @page {
+    margin: 14mm;
   }
 }

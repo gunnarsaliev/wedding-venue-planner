@@ -3,7 +3,8 @@
 import { useTranslations } from 'next-intl'
 import { useEffect, useRef, useState, type ComponentType } from 'react'
 
-import { EVE_OPEN_EVENT } from '@/lib/eve'
+import { usePathname } from '@/i18n/navigation'
+import { EVE_OPEN_EVENT, isChatPath } from '@/lib/eve'
 
 import type { EveAssistantDrawerProps } from './EveAssistantDrawer'
 
@@ -17,6 +18,7 @@ type Drawer = ComponentType<EveAssistantDrawerProps>
  */
 export function LazyEveAssistantDrawer(props: EveAssistantDrawerProps) {
   const t = useTranslations('Eve')
+  const pathname = usePathname()
   const [Drawer, setDrawer] = useState<Drawer | null>(null)
   const pendingOpen = useRef(false)
   const loaded = useRef(false)
@@ -57,6 +59,8 @@ export function LazyEveAssistantDrawer(props: EveAssistantDrawerProps) {
     }
   }, [Drawer])
 
+  // The chat page is Eve already
+  if (isChatPath(pathname)) return null
   if (Drawer) return <Drawer {...props} />
 
   // Placeholder for the docked desktop panel, sized by the server-set --eve-offset (no layout shift)

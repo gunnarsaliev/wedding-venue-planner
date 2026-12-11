@@ -12,6 +12,7 @@ import {
   PAYMENT_STATUSES,
   TASK_STATUSES,
 } from '@/lib/constants'
+import { relIds } from '@/lib/relation'
 import { getCurrentUser, getPayloadClient } from '@/lib/session'
 
 type Translator = Awaited<ReturnType<typeof getTranslations<'Actions'>>>
@@ -83,6 +84,33 @@ export async function toggleSubtaskAction(
   } catch (error) {
     console.error(error)
     return { ok: false, error: t('subtaskFailed') }
+  }
+}
+
+/** Put someone on a task, or take them off it. The Tasks collection rejects people from outside the wedding. */
+export async function setTaskAssigneeAction(taskId: number, userId: number, assigned: boolean): Promise<ActionResult> {
+  const t = await getTranslations('Actions')
+  const parsed = z.tuple([z.number().int().positive(), z.number().int().positive(), z.boolean()]).safeParse([taskId, userId, assigned])
+  if (!parsed.success) return { ok: false, error: t('assignFailed') }
+  try {
+    const user = await requireUser()
+    if (user.role === 'vendor') return { ok: false, error: t('noPermission') }
+    const payload = await getPayloadClient()
+    const asUser = { user, overrideAccess: false as const, depth: 0 }
+    const task = await payload.findByID({ collection: 'tasks', id: taskId, ...asUser })
+    const others = relIds(task.assignedTo).filter((id) => id !== userId)
+    await payload.update({
+      collection: 'tasks',
+      id: taskId,
+      data: { assignedTo: assigned ? [...others, userId] : others },
+      ...asUser,
+    })
+    revalidatePath('/[locale]/dashboard', 'page')
+    revalidatePath('/[locale]/dashboard/team', 'page')
+    return { ok: true }
+  } catch (error) {
+    console.error(error)
+    return { ok: false, error: t('assignFailed') }
   }
 }
 

@@ -18,7 +18,10 @@ import { z } from 'zod'
 import { appUser, canAccessWedding, getAllowedWeddingIds, isSuperAdmin } from '@/access/workspaceAccess'
 import * as S from '@/lib/ai/schemas'
 import { getWeddingOverview, summarizeGuests } from '@/lib/overview'
+import { loadCoupleGifts } from '@/lib/gifts/service'
 import { relId } from '@/lib/relation'
+import { checkSeating, isSeatable, seatsNeeded } from '@/lib/seating/arrange'
+import { applyAssignments, assignmentsOf, createTable, loadSeating, runAutoArrange } from '@/lib/seating/service'
 import type { User } from '@/payload-types'
 
 type ToolResult = { content: Array<{ type: 'text'; text: string }> }
@@ -250,6 +253,144 @@ export const weddingTools: MCPTool[] = [
         ok: true, id: doc.id, fullName: doc.fullName, rsvp: doc.rsvpStatus, table: doc.tableNumber,
         notes: ignored.length ? `Ignored ${ignored.join(', ')}` : undefined,
       }
+    },
+  }),
+
+  /* ---------- Seating ---------- */
+  defineTool({
+    name: 'getSeating',
+    description:
+      'Read the seating plan: every table with its seats and guests, who still needs a seat, together/apart rules and any problems (full tables, broken rules, children seated away from their family). Declined guests are never seated; infants need no seat.',
+    shape: S.getSeatingShape,
+    run: async (_args, ctx) => {
+      const data = await loadSeating(ctx.req.payload, ctx.weddingId, ctx.asUser)
+      const assignments = assignmentsOf(data.guests)
+      const name = (id: number) => data.guests.find((g) => g.id === id)?.name ?? `#${id}`
+      const tableName = (id: number) => data.tables.find((t) => t.id === id)?.name ?? `#${id}`
+      const seatable = data.guests.filter(isSeatable)
+      return {
+        tables: data.tables.map((t) => {
+          const at = seatable.filter((g) => g.tableId === t.id)
+          return { id: t.id, name: t.name, shape: t.shape, seats: t.seats, used: at.reduce((n, g) => n + seatsNeeded(g), 0), guests: at.map((g) => g.name) }
+        }),
+        unseated: seatable.filter((g) => g.tableId === null).map((g) => ({ name: g.name, group: g.group, side: g.side, rsvp: g.rsvp })),
+        totalSeats: data.tables.reduce((n, t) => n + t.seats, 0),
+        seatsNeeded: seatable.reduce((n, g) => n + seatsNeeded(g), 0),
+        rules: data.rules.map((r) => ({ type: r.type, guests: [name(r.a), name(r.b)] })),
+        issues: checkSeating({ guests: data.guests, tables: data.tables, rules: data.rules, assignments }).map((i) =>
+          i.kind === 'overCapacity'
+            ? `${tableName(i.tableId)} is over capacity (${i.used}/${i.seats})`
+            : i.kind === 'apart'
+              ? `${name(i.a)} and ${name(i.b)} should be apart but share ${tableName(i.tableId)}`
+              : i.kind === 'together'
+                ? `${name(i.a)} and ${name(i.b)} should sit together but are at different tables`
+                : `${name(i.guest)} is a child at ${tableName(i.tableId)} without an adult from their family`,
+        ),
+      }
+    },
+  }),
+
+  defineTool({
+    name: 'seatGuests',
+    description:
+      'Seat guests (or whole families/groups) at named tables, or remove them from their table. Tables are matched by name or number ("3" matches "Table 3").',
+    shape: S.seatGuestsShape,
+    run: async ({ seats, createMissingTables }, ctx) => {
+      const payload = ctx.req.payload
+      const data = await loadSeating(payload, ctx.weddingId, ctx.asUser)
+      const tables = [...data.tables]
+      const norm = (s: string) => s.trim().toLowerCase()
+      const findTable = (label: string) => {
+        const l = norm(label)
+        return tables.find((t) => norm(t.name) === l) ?? (/^\d+$/.test(l) ? tables.find((t) => norm(t.name).replace(/^(table|маса)\s*/, '') === l) : undefined)
+      }
+      const changes: { guestId: number; tableId: number | null }[] = []
+      const seated: string[] = []
+      const problems: string[] = []
+      const created: string[] = []
+      for (const entry of seats) {
+        let tableId: number | null = null
+        if (entry.table !== null) {
+          let table = findTable(entry.table)
+          if (!table && createMissingTables) {
+            const label = /^\d+$/.test(entry.table.trim()) ? `Table ${entry.table.trim()}` : entry.table.trim()
+            table = await createTable(payload, ctx.weddingId, ctx.asUser, { name: label, existing: tables })
+            tables.push(table)
+            created.push(table.name)
+          }
+          if (!table) {
+            problems.push(`No table called "${entry.table}" (tables: ${tables.map((t) => t.name).join(', ') || 'none yet'})`)
+            continue
+          }
+          tableId = table.id
+        }
+        const q = norm(entry.guest)
+        const pool = data.guests.filter(isSeatable)
+        const matches = entry.wholeGroup
+          ? pool.filter((g) => g.group && norm(g.group).includes(q))
+          : (() => {
+              const exact = pool.filter((g) => norm(g.name) === q)
+              return exact.length ? exact : pool.filter((g) => norm(g.name).includes(q))
+            })()
+        if (!matches.length) {
+          problems.push(`No attending or pending guest matches "${entry.guest}"`)
+          continue
+        }
+        if (!entry.wholeGroup && matches.length > 1) {
+          problems.push(`"${entry.guest}" matches several guests: ${matches.map((g) => g.name).join(', ')}. Ask which one.`)
+          continue
+        }
+        for (const g of matches) {
+          changes.push({ guestId: g.id, tableId })
+          g.tableId = tableId
+          seated.push(g.name)
+        }
+      }
+      await applyAssignments(payload, ctx.weddingId, ctx.asUser, changes)
+      const issues = checkSeating({ guests: data.guests, tables, rules: data.rules, assignments: assignmentsOf(data.guests) })
+      return {
+        ok: problems.length === 0,
+        updated: seated,
+        tablesCreated: created.length ? created : undefined,
+        problems: problems.length ? problems : undefined,
+        warnings: issues.length ? `${issues.length} seating issue(s) now — call getSeating for details` : undefined,
+      }
+    },
+  }),
+
+  defineTool({
+    name: 'autoArrangeSeating',
+    description:
+      'Automatically seat guests: keeps families/groups and "together" rules at one table, never seats "apart" pairs together, groups by side and keeps an adult with every child, or gives children their own table. mode fill keeps existing seats; mode all redoes the plan. Confirm with the user before using mode all.',
+    shape: S.autoArrangeSeatingShape,
+    run: async ({ mode, children, addTablesIfNeeded }, ctx) => {
+      const locale = ctx.req.locale === 'bg' ? 'bg' : 'en'
+      const res = await runAutoArrange(ctx.req.payload, ctx.weddingId, ctx.asUser, { mode, children, addTablesIfNeeded, locale })
+      return {
+        ok: true,
+        guestsMoved: res.changed,
+        tablesAdded: res.tablesAdded.map((t) => t.name),
+        stillUnseated: res.unseated.length,
+        partiesSplit: res.splitParties.length,
+        kidsTables: res.kidsTables.map((id) => res.tables.find((t) => t.id === id)?.name),
+        kidsTableSkipped: res.kidsTableSkipped ?? undefined,
+        childrenKeptWithFamily: res.kidsWithFamily || undefined,
+        childrenWithoutFamilyGroup: res.ungroupedChildren || undefined,
+        issues: res.issues.length,
+      }
+    },
+  }),
+
+  defineTool({
+    name: 'addSeatingRule',
+    description: 'Add a seating rule: two guests must sit together, or must be kept apart.',
+    shape: S.addSeatingRuleShape,
+    run: async ({ guestA, guestB, type }, ctx) => {
+      const a = await findOne<{ id: number; fullName: string }>(ctx, 'guests', 'fullName', undefined, guestA)
+      const b = await findOne<{ id: number; fullName: string }>(ctx, 'guests', 'fullName', undefined, guestB)
+      if (a.id === b.id) throw new ToolError('Pick two different guests')
+      await ctx.req.payload.create({ collection: 'seating-rules', data: { wedding: ctx.weddingId, guestA: a.id, guestB: b.id, type }, ...ctx.asUser })
+      return { ok: true, rule: `${a.fullName} ${type === 'together' ? 'sits with' : 'is kept apart from'} ${b.fullName}` }
     },
   }),
 
@@ -494,6 +635,84 @@ export const weddingTools: MCPTool[] = [
       const { weddingId: _w, ...data } = args
       const doc = await ctx.req.payload.create({ collection: 'wedding-timeline', data: { ...data, wedding: ctx.weddingId }, ...ctx.asUser })
       return { ok: true, id: doc.id, timeSlot: doc.timeSlot, title: doc.title }
+    },
+  }),
+  defineTool({
+    name: 'getGiftList',
+    description:
+      "Read the couple's gift wish list: gifts and money funds with how many are reserved or how much is pledged, whether the list is shown to guests, and the guests' share link path. In surprise mode reservations are anonymous: never guess who reserved what.",
+    shape: S.getGiftListShape,
+    run: async (_args, ctx) => {
+      const wedding = await ctx.req.payload.findByID({ collection: 'weddings', id: ctx.weddingId, depth: 0, select: { slug: true, currency: true, giftList: true }, ...ctx.asUser })
+      const surprise = wedding.giftList?.surprise !== false
+      const { gifts, reservations } = await loadCoupleGifts(ctx.req.payload, ctx.weddingId, { surprise })
+      return {
+        shownToGuests: Boolean(wedding.giftList?.enabled),
+        surpriseMode: surprise,
+        guestLink: wedding.slug ? `/rsvp/${wedding.slug}/gifts` : null,
+        currency: wedding.currency ?? 'EUR',
+        gifts: gifts.map((g) => ({
+          title: g.title,
+          kind: g.kind,
+          price: g.price,
+          quantity: g.kind === 'item' ? g.quantity : undefined,
+          goal: g.kind === 'fund' ? g.goal : undefined,
+          reserved: g.kind === 'item' ? g.progress.taken : undefined,
+          purchasedByGuests: g.kind === 'item' ? g.progress.purchased : undefined,
+          pledged: g.kind === 'fund' ? g.progress.taken : undefined,
+          hidden: g.hidden || undefined,
+          received: g.received || undefined,
+          reservedBy: surprise ? undefined : reservations.filter((r) => r.giftId === g.id).map((r) => r.name),
+        })),
+      }
+    },
+  }),
+
+  defineTool({
+    name: 'addGifts',
+    description:
+      'Add gifts or money funds (honeymoon, new home…) to the wish list. Guests reserve items so nothing is bought twice, and pledge amounts to funds; no payments go through the app.',
+    shape: S.addGiftsShape,
+    run: async ({ gifts, enableList }, ctx) => {
+      const existing = await ctx.req.payload.find({ collection: 'gifts', where: ctx.inWedding, sort: '-order', limit: 1, depth: 0, select: { order: true }, ...ctx.asUser })
+      let order = (existing.docs[0]?.order ?? 0) + 1
+      const added: string[] = []
+      for (const g of gifts) {
+        const kind = g.kind ?? (g.goal !== undefined ? 'fund' : 'item')
+        const doc = await ctx.req.payload.create({ collection: 'gifts', data: { ...g, kind, order: order++, wedding: ctx.weddingId }, ...ctx.asUser })
+        added.push(doc.title)
+      }
+      if (enableList) {
+        await ctx.req.payload.update({ collection: 'weddings', id: ctx.weddingId, data: { giftList: { enabled: true } }, ...ctx.asUser })
+      }
+      return { ok: true, added, listShownToGuests: enableList || undefined }
+    },
+  }),
+
+  defineTool({
+    name: 'updateGift',
+    description: 'Change a gift on the wish list (price, quantity, goal, link, hide, mark received) or remove it. Confirm with the user before removing.',
+    shape: S.updateGiftShape,
+    run: async ({ gift, changes, remove }, ctx) => {
+      const { docs } = await ctx.req.payload.find({
+        collection: 'gifts',
+        where: { and: [ctx.inWedding, { title: { like: gift } }] },
+        limit: 5,
+        depth: 0,
+        select: { title: true },
+        ...ctx.asUser,
+      })
+      const exact = docs.find((d) => d.title.toLowerCase() === gift.toLowerCase())
+      if (!exact && docs.length !== 1) {
+        return { ok: false, error: docs.length ? `Several gifts match "${gift}": ${docs.map((d) => d.title).join(', ')}` : `No gift matches "${gift}"` }
+      }
+      const target = exact ?? docs[0]!
+      if (remove) {
+        await ctx.req.payload.delete({ collection: 'gifts', id: target.id, ...ctx.asUser })
+        return { ok: true, removed: target.title }
+      }
+      const doc = await ctx.req.payload.update({ collection: 'gifts', id: target.id, data: changes, ...ctx.asUser })
+      return { ok: true, updated: doc.title }
     },
   }),
 ]

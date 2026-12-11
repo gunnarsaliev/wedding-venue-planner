@@ -17,6 +17,7 @@ import { formatMoney, summarizeFinances } from '@/lib/finance'
 import { daysUntil, summarizeGuests } from '@/lib/overview'
 import { relIds } from '@/lib/relation'
 import { getCurrentUser, getPayloadClient, getUserWeddings, resolveActiveWedding } from '@/lib/session'
+import { loadPeople } from '@/lib/team/service'
 import type { User, Wedding } from '@/payload-types'
 
 import { selectWeddingAction } from '../actions'
@@ -213,7 +214,7 @@ async function PortfolioCards({ payload, weddings, activeId }: { payload: Payloa
 }
 
 async function Workspace({ payload, user, wedding }: { payload: Payload; user: User; wedding: Wedding }) {
-  const { tasks, budget, venues, guests, timeline } = await loadWorkspace(payload, user, wedding.id)
+  const [{ tasks, budget, venues, guests, timeline }, people] = await Promise.all([loadWorkspace(payload, user, wedding.id), loadPeople(payload, wedding)])
   const [t, tOpt, locale] = await Promise.all([getTranslations('Dashboard'), getTranslations('Options'), getLocale() as Promise<Locale>])
   const currency = wedding.currency || 'EUR'
   const money = (n: number) => formatMoney(n, currency, INTL_LOCALE[locale])
@@ -449,11 +450,25 @@ async function Workspace({ payload, user, wedding }: { payload: Payload; user: U
 
       {/* Tasks */}
       <Reveal as="section" aria-labelledby="tasks-heading" className={`${cardCls} mt-8 p-5 sm:mt-10 sm:p-8`}>
-        <p className={eyebrowCls}>{t('taskManager')}</p>
-        <h3 id="tasks-heading" className="mt-1 mb-6 font-serif text-3xl font-medium">
-          {t('yourChecklist')}
-        </h3>
-        <TaskManager tasks={taskRows} currentUserId={user.id} />
+        <div className="mb-6 flex flex-wrap items-start justify-between gap-x-4">
+          <div>
+            <p className={eyebrowCls}>{t('taskManager')}</p>
+            <h3 id="tasks-heading" className="mt-1 font-serif text-3xl font-medium">
+              {t('yourChecklist')}
+            </h3>
+          </div>
+          {user.role !== 'vendor' && (
+            <Link href="/dashboard/team" className="min-h-11 content-center text-xs font-medium tracking-[0.15em] text-sage uppercase hover:text-gold">
+              {t('manageTeam')}
+            </Link>
+          )}
+        </div>
+        <TaskManager
+          tasks={taskRows}
+          currentUserId={user.id}
+          people={people.map(({ id, name }) => ({ id, name }))}
+          canAssign={user.role !== 'vendor'}
+        />
       </Reveal>
 
       {/* Guests & timeline */}

@@ -74,6 +74,10 @@ export interface Config {
     locations: Location;
     vendors: Vendor;
     guests: Guest;
+    'seating-tables': SeatingTable;
+    'seating-rules': SeatingRule;
+    gifts: Gift;
+    'gift-reservations': GiftReservation;
     'wedding-timeline': WeddingTimeline;
     posts: Post;
     categories: Category;
@@ -81,6 +85,8 @@ export interface Config {
     faqs: Faq;
     'contact-messages': ContactMessage;
     users: User;
+    'team-invites': TeamInvite;
+    'eve-chats': EveChat;
     media: Media;
     'payload-mcp-api-keys': PayloadMcpApiKey;
     'payload-kv': PayloadKv;
@@ -100,6 +106,10 @@ export interface Config {
     locations: LocationsSelect<false> | LocationsSelect<true>;
     vendors: VendorsSelect<false> | VendorsSelect<true>;
     guests: GuestsSelect<false> | GuestsSelect<true>;
+    'seating-tables': SeatingTablesSelect<false> | SeatingTablesSelect<true>;
+    'seating-rules': SeatingRulesSelect<false> | SeatingRulesSelect<true>;
+    gifts: GiftsSelect<false> | GiftsSelect<true>;
+    'gift-reservations': GiftReservationsSelect<false> | GiftReservationsSelect<true>;
     'wedding-timeline': WeddingTimelineSelect<false> | WeddingTimelineSelect<true>;
     posts: PostsSelect<false> | PostsSelect<true>;
     categories: CategoriesSelect<false> | CategoriesSelect<true>;
@@ -107,6 +117,8 @@ export interface Config {
     faqs: FaqsSelect<false> | FaqsSelect<true>;
     'contact-messages': ContactMessagesSelect<false> | ContactMessagesSelect<true>;
     users: UsersSelect<false> | UsersSelect<true>;
+    'team-invites': TeamInvitesSelect<false> | TeamInvitesSelect<true>;
+    'eve-chats': EveChatsSelect<false> | EveChatsSelect<true>;
     media: MediaSelect<false> | MediaSelect<true>;
     'payload-mcp-api-keys': PayloadMcpApiKeysSelect<false> | PayloadMcpApiKeysSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
@@ -183,6 +195,15 @@ export interface Wedding {
   mode?: ('couple' | 'agency') | null;
   currency?: ('EUR' | 'BGN' | 'USD' | 'GBP') | null;
   agencyName?: string | null;
+  giftList?: {
+    enabled?: boolean | null;
+    surprise?: boolean | null;
+    note?: string | null;
+    /**
+     * IBAN, Revolut tag, etc. Shown to guests after they pledge to a fund.
+     */
+    paymentDetails?: string | null;
+  };
   selectedPriorities?:
     | (
         | 'outdoor_ceremony'
@@ -489,11 +510,118 @@ export interface Guest {
   groupOrFamily?: string | null;
   guestType?: ('Adult' | 'Child' | 'Infant') | null;
   rsvpStatus?: ('Pending' | 'Attending' | 'Declined') | null;
+  /**
+   * Kept in sync with the seating plan.
+   */
   tableNumber?: string | null;
+  /**
+   * Set on the seating plan.
+   */
+  seatingTable?: (number | null) | SeatingTable;
   dietaryRestrictions?: string | null;
   needsAccommodation?: boolean | null;
   assignedHotel?: (number | null) | Location;
   songRequest?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * Tables on the seating plan. Arrange them visually at /dashboard/seating.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "seating-tables".
+ */
+export interface SeatingTable {
+  id: number;
+  /**
+   * Filled in automatically when you belong to a single wedding.
+   */
+  wedding: number | Wedding;
+  name: string;
+  shape: 'round' | 'long' | 'square';
+  seats: number;
+  x?: number | null;
+  y?: number | null;
+  rotation?: number | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "seating-rules".
+ */
+export interface SeatingRule {
+  id: number;
+  /**
+   * Filled in automatically when you belong to a single wedding.
+   */
+  wedding: number | Wedding;
+  guestA: number | Guest;
+  type: 'together' | 'apart';
+  guestB: number | Guest;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "gifts".
+ */
+export interface Gift {
+  id: number;
+  /**
+   * Filled in automatically when you belong to a single wedding.
+   */
+  wedding: number | Wedding;
+  kind: 'item' | 'fund';
+  title: string;
+  description?: string | null;
+  url?: string | null;
+  imageUrl?: string | null;
+  price?: number | null;
+  quantity?: number | null;
+  /**
+   * 0 = no target
+   */
+  goal?: number | null;
+  priority?: ('mustHave' | 'niceToHave') | null;
+  order?: number | null;
+  hidden?: boolean | null;
+  /**
+   * For your own tracking and thank-you notes.
+   */
+  received?: boolean | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "gift-reservations".
+ */
+export interface GiftReservation {
+  id: number;
+  /**
+   * Filled in automatically when you belong to a single wedding.
+   */
+  wedding: number | Wedding;
+  gift: number | Gift;
+  /**
+   * Set when reserved from a personal RSVP link.
+   */
+  guest?: (number | null) | Guest;
+  name: string;
+  email?: string | null;
+  quantity?: number | null;
+  /**
+   * Fund pledges
+   */
+  amount?: number | null;
+  status?: ('reserved' | 'purchased') | null;
+  message?: string | null;
+  thanked?: boolean | null;
+  /**
+   * Lets the guest cancel or update their own reservation from the same device.
+   */
+  token: string;
   updatedAt: string;
   createdAt: string;
 }
@@ -535,7 +663,7 @@ export interface Post {
    */
   slug: string;
   /**
-   * Short summary for post cards and search results.
+   * Answer first: the article’s main answer in 1–2 sentences. Shown under the title and on cards; search and AI assistants often quote it.
    */
   excerpt?: string | null;
   featuredImage?: (number | null) | Media;
@@ -601,7 +729,7 @@ export interface Category {
   createdAt: string;
 }
 /**
- * The site shows pages with these slugs: about, terms, privacy.
+ * Every published page is live at /<slug> (and /bg/<slug>). The footer links to: about, terms, privacy.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "pages".
@@ -618,7 +746,7 @@ export interface Page {
    */
   slug: string;
   /**
-   * Short lead shown under the title.
+   * Answer first: 1–2 sentences that directly say what this page is about. Search and AI assistants often quote this.
    */
   intro?: string | null;
   content: {
@@ -636,6 +764,10 @@ export interface Page {
     };
     [k: string]: unknown;
   };
+  /**
+   * For landing pages: adds a sign-up call to action at the end.
+   */
+  showCta?: boolean | null;
   meta?: {
     title?: string | null;
     /**
@@ -690,6 +822,53 @@ export interface ContactMessage {
   status: 'new' | 'read' | 'replied' | 'spam';
   locale?: string | null;
   notes?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "team-invites".
+ */
+export interface TeamInvite {
+  id: number;
+  /**
+   * Filled in automatically when you belong to a single wedding.
+   */
+  wedding: number | Wedding;
+  name: string;
+  email: string;
+  role: 'couple' | 'coordinator' | 'vendor';
+  tokenHash: string;
+  expiresAt: string;
+  acceptedAt?: string | null;
+  acceptedBy?: (number | null) | User;
+  invitedBy?: (number | null) | User;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "eve-chats".
+ */
+export interface EveChat {
+  id: number;
+  chatId: string;
+  user: number | User;
+  /**
+   * Filled in automatically when you belong to a single wedding.
+   */
+  wedding: number | Wedding;
+  title: string;
+  messages:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  lastMessageAt: string;
   updatedAt: string;
   createdAt: string;
 }
@@ -799,6 +978,22 @@ export interface PayloadMcpApiKey {
      */
     updateGuest?: boolean | null;
     /**
+     * Read the seating plan: every table with its seats and guests, who still needs a seat, together/apart rules and any problems (full tables, broken rules, children seated away from their family). Declined guests are never seated; infants need no seat.
+     */
+    getSeating?: boolean | null;
+    /**
+     * Seat guests (or whole families/groups) at named tables, or remove them from their table. Tables are matched by name or number ("3" matches "Table 3").
+     */
+    seatGuests?: boolean | null;
+    /**
+     * Automatically seat guests: keeps families/groups and "together" rules at one table, never seats "apart" pairs together, groups by side and keeps an adult with every child, or gives children their own table. mode fill keeps existing seats; mode all redoes the plan. Confirm with the user before using mode all.
+     */
+    autoArrangeSeating?: boolean | null;
+    /**
+     * Add a seating rule: two guests must sit together, or must be kept apart.
+     */
+    addSeatingRule?: boolean | null;
+    /**
      * List checklist tasks with status, category, phase, due date and subtask progress. Use dueWithinDays to find what to tackle soon.
      */
     listTasks?: boolean | null;
@@ -834,6 +1029,18 @@ export interface PayloadMcpApiKey {
      * Add an item to the day-of timeline (e.g. "17:30 First look photos").
      */
     addTimelineItem?: boolean | null;
+    /**
+     * Read the couple's gift wish list: gifts and money funds with how many are reserved or how much is pledged, whether the list is shown to guests, and the guests' share link path. In surprise mode reservations are anonymous: never guess who reserved what.
+     */
+    getGiftList?: boolean | null;
+    /**
+     * Add gifts or money funds (honeymoon, new home…) to the wish list. Guests reserve items so nothing is bought twice, and pledge amounts to funds; no payments go through the app.
+     */
+    addGifts?: boolean | null;
+    /**
+     * Change a gift on the wish list (price, quantity, goal, link, hide, mark received) or remove it. Confirm with the user before removing.
+     */
+    updateGift?: boolean | null;
   };
   updatedAt: string;
   createdAt: string;
@@ -892,6 +1099,22 @@ export interface PayloadLockedDocument {
         value: number | Guest;
       } | null)
     | ({
+        relationTo: 'seating-tables';
+        value: number | SeatingTable;
+      } | null)
+    | ({
+        relationTo: 'seating-rules';
+        value: number | SeatingRule;
+      } | null)
+    | ({
+        relationTo: 'gifts';
+        value: number | Gift;
+      } | null)
+    | ({
+        relationTo: 'gift-reservations';
+        value: number | GiftReservation;
+      } | null)
+    | ({
         relationTo: 'wedding-timeline';
         value: number | WeddingTimeline;
       } | null)
@@ -918,6 +1141,14 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'users';
         value: number | User;
+      } | null)
+    | ({
+        relationTo: 'team-invites';
+        value: number | TeamInvite;
+      } | null)
+    | ({
+        relationTo: 'eve-chats';
+        value: number | EveChat;
       } | null)
     | ({
         relationTo: 'media';
@@ -992,6 +1223,14 @@ export interface WeddingsSelect<T extends boolean = true> {
   mode?: T;
   currency?: T;
   agencyName?: T;
+  giftList?:
+    | T
+    | {
+        enabled?: T;
+        surprise?: T;
+        note?: T;
+        paymentDetails?: T;
+      };
   selectedPriorities?: T;
   owner?: T;
   coupleUsers?: T;
@@ -1128,10 +1367,78 @@ export interface GuestsSelect<T extends boolean = true> {
   guestType?: T;
   rsvpStatus?: T;
   tableNumber?: T;
+  seatingTable?: T;
   dietaryRestrictions?: T;
   needsAccommodation?: T;
   assignedHotel?: T;
   songRequest?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "seating-tables_select".
+ */
+export interface SeatingTablesSelect<T extends boolean = true> {
+  wedding?: T;
+  name?: T;
+  shape?: T;
+  seats?: T;
+  x?: T;
+  y?: T;
+  rotation?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "seating-rules_select".
+ */
+export interface SeatingRulesSelect<T extends boolean = true> {
+  wedding?: T;
+  guestA?: T;
+  type?: T;
+  guestB?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "gifts_select".
+ */
+export interface GiftsSelect<T extends boolean = true> {
+  wedding?: T;
+  kind?: T;
+  title?: T;
+  description?: T;
+  url?: T;
+  imageUrl?: T;
+  price?: T;
+  quantity?: T;
+  goal?: T;
+  priority?: T;
+  order?: T;
+  hidden?: T;
+  received?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "gift-reservations_select".
+ */
+export interface GiftReservationsSelect<T extends boolean = true> {
+  wedding?: T;
+  gift?: T;
+  guest?: T;
+  name?: T;
+  email?: T;
+  quantity?: T;
+  amount?: T;
+  status?: T;
+  message?: T;
+  thanked?: T;
+  token?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -1196,6 +1503,7 @@ export interface PagesSelect<T extends boolean = true> {
   slug?: T;
   intro?: T;
   content?: T;
+  showCta?: T;
   meta?:
     | T
     | {
@@ -1259,6 +1567,37 @@ export interface UsersSelect<T extends boolean = true> {
         createdAt?: T;
         expiresAt?: T;
       };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "team-invites_select".
+ */
+export interface TeamInvitesSelect<T extends boolean = true> {
+  wedding?: T;
+  name?: T;
+  email?: T;
+  role?: T;
+  tokenHash?: T;
+  expiresAt?: T;
+  acceptedAt?: T;
+  acceptedBy?: T;
+  invitedBy?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "eve-chats_select".
+ */
+export interface EveChatsSelect<T extends boolean = true> {
+  chatId?: T;
+  user?: T;
+  wedding?: T;
+  title?: T;
+  messages?: T;
+  lastMessageAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -1332,6 +1671,10 @@ export interface PayloadMcpApiKeysSelect<T extends boolean = true> {
         listGuests?: T;
         addGuests?: T;
         updateGuest?: T;
+        getSeating?: T;
+        seatGuests?: T;
+        autoArrangeSeating?: T;
+        addSeatingRule?: T;
         listTasks?: T;
         addTask?: T;
         updateTask?: T;
@@ -1341,6 +1684,9 @@ export interface PayloadMcpApiKeysSelect<T extends boolean = true> {
         compareVenues?: T;
         getTimeline?: T;
         addTimelineItem?: T;
+        getGiftList?: T;
+        addGifts?: T;
+        updateGift?: T;
       };
   updatedAt?: T;
   createdAt?: T;

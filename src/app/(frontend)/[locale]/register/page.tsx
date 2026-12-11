@@ -3,13 +3,17 @@ import { getLocale, getTranslations } from 'next-intl/server'
 
 import { eyebrowCls } from '@/components/ui/styles'
 import { redirect } from '@/i18n/navigation'
+import { isLocale } from '@/i18n/locales'
+import { pageMetadata } from '@/lib/seo'
 import { getCurrentUser } from '@/lib/session'
 
 import { RegisterForm } from './RegisterForm'
 
-export async function generateMetadata(): Promise<Metadata> {
-  const t = await getTranslations('Register')
-  return { title: t('metaTitle') }
+export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
+  const { locale } = await params
+  if (!isLocale(locale)) return {}
+  const [t, meta] = await Promise.all([getTranslations({ locale, namespace: 'Register' }), getTranslations({ locale, namespace: 'Metadata' })])
+  return pageMetadata({ title: t('metaTitle'), description: meta('description'), href: '/register', locale })
 }
 
 export default async function RegisterPage({ searchParams }: { searchParams: Promise<{ type?: string }> }) {

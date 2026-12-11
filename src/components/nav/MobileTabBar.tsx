@@ -4,11 +4,12 @@ import { motion } from 'motion/react'
 import { useTranslations } from 'next-intl'
 
 import { Link, usePathname } from '@/i18n/navigation'
-import { EVE_OPEN_EVENT } from '@/lib/eve'
+import { EVE_OPEN_EVENT, isChatPath } from '@/lib/eve'
 
-const TABS: { href: string; label: 'overview' | 'guests' | 'checklist'; icon: string; match: (p: string) => boolean }[] = [
+const TABS: { href: string; label: 'overview' | 'guests' | 'seating' | 'checklist'; icon: string; match: (p: string) => boolean }[] = [
   { href: '/dashboard', label: 'overview', icon: '◇', match: (p: string) => p === '/dashboard' },
   { href: '/dashboard/guests', label: 'guests', icon: '♡', match: (p: string) => p.startsWith('/dashboard/guests') },
+  { href: '/dashboard/seating', label: 'seating', icon: '◯', match: (p: string) => p.startsWith('/dashboard/seating') },
   { href: '/dashboard#tasks-heading', label: 'checklist', icon: '✓', match: () => false },
 ]
 
@@ -16,12 +17,13 @@ const TABS: { href: string; label: 'overview' | 'guests' | 'checklist'; icon: st
 export function MobileTabBar() {
   const t = useTranslations('TabBar')
   const pathname = usePathname() // without the /bg prefix
+  if (isChatPath(pathname)) return null // the message box needs the space
   return (
     <nav
       aria-label={t('label')}
       className="fixed inset-x-0 bottom-0 z-40 border-t border-linen bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
     >
-      <ul className="mx-auto grid max-w-md grid-cols-4">
+      <ul className="mx-auto grid max-w-lg grid-cols-5">
         {TABS.map((tab) => {
           const active = tab.match(pathname)
           return (

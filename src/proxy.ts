@@ -7,5 +7,5 @@ export default createMiddleware(routing)
 
 export const config = {
   // Everything except Payload (admin, REST/GraphQL API), Next internals and files
-  matcher: ['/((?!api|admin|my-route|_next|_vercel|.*\\..*).*)'],
+  matcher: ['/((?!api|admin|my-route|og|_next|_vercel|.*\\..*).*)'],
 }

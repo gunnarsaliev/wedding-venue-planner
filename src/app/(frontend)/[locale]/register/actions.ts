@@ -24,6 +24,8 @@ export type RegisterState = {
   error?: string
   fieldErrors?: Partial<Record<string, string[]>>
   values?: Record<string, string>
+  /** The email already has an account: the form offers sign-in / password reset. */
+  emailTaken?: boolean
 }
 
 export async function registerAction(_prev: RegisterState, formData: FormData): Promise<RegisterState> {
@@ -45,7 +47,7 @@ export async function registerAction(_prev: RegisterState, formData: FormData): 
   const payload = await getPayloadClient()
   const existing = await payload.count({ collection: 'users', where: { email: { equals: data.email } }, overrideAccess: true })
   if (existing.totalDocs > 0) {
-    return { fieldErrors: { email: [t('errors.emailTaken')] }, values: safeValues }
+    return { fieldErrors: { email: [t('errors.emailTaken')] }, values: safeValues, emailTaken: true }
   }
 
   try {

@@ -9,8 +9,9 @@ import { AnimatedNumber, EASE_OUT, ProgressBar } from '@/components/motion'
 import { INTL_LOCALE } from '@/i18n/locales'
 import { optionLabel } from '@/i18n/options'
 import { TASK_CATEGORIES, TASK_STATUSES, TIMELINE_PHASES, type TaskStatus } from '@/lib/constants'
+import { initials } from '@/lib/team/logic'
 
-import { setTaskStatusAction, toggleSubtaskAction } from './actions'
+import { setTaskAssigneeAction, setTaskStatusAction, toggleSubtaskAction } from './actions'
 
 export type TaskRow = {
   id: number
@@ -26,6 +27,10 @@ export type TaskRow = {
 type Patch =
   | { type: 'status'; id: number; status: TaskStatus }
   | { type: 'subtask'; id: number; subtaskId: string; done: boolean }
+  | { type: 'assignee'; id: number; userId: number; assigned: boolean }
+
+/** Someone on the wedding a task can be assigned to. */
+export type TaskPerson = { id: number; name: string }
 
 const STATUS_STYLE: Record<TaskStatus, string> = {
   todo: 'border-charcoal/20 text-charcoal/70',
@@ -35,7 +40,17 @@ const STATUS_STYLE: Record<TaskStatus, string> = {
 }
 
 /** Vendors only receive tasks assigned to them; access control enforces edits server-side. */
-export function TaskManager({ tasks, currentUserId }: { tasks: TaskRow[]; currentUserId: number }) {
+export function TaskManager({
+  tasks,
+  currentUserId,
+  people,
+  canAssign,
+}: {
+  tasks: TaskRow[]
+  currentUserId: number
+  people: TaskPerson[]
+  canAssign: boolean
+}) {
   const tm = useTranslations('Tasks')
   const to = useTranslations('Options')
   const locale = useLocale()
@@ -44,6 +59,8 @@ export function TaskManager({ tasks, currentUserId }: { tasks: TaskRow[]; curren
   const [phase, setPhase] = useState('')
   const [status, setStatus] = useState('')
   const [mine, setMine] = useState(false)
+  /** '' = anyone, 'none' = unassigned, otherwise a user id */
+  const [assignee, setAssignee] = useState('')
   const [expanded, setExpanded] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [, startTransition] = useTransition()
@@ -52,6 +69,10 @@ export function TaskManager({ tasks, currentUserId }: { tasks: TaskRow[]; curren
     state.map((t) => {
       if (t.id !== patch.id) return t
       if (patch.type === 'status') return { ...t, status: patch.status }
+      if (patch.type === 'assignee') {
+        const others = t.assignedTo.filter((id) => id !== patch.userId)
+        return { ...t, assignedTo: patch.assigned ? [...others, patch.userId] : others }
+      }
       return {
         ...t,
         subtasks: t.subtasks.map((s) =>
@@ -60,6 +81,8 @@ export function TaskManager({ tasks, currentUserId }: { tasks: TaskRow[]; curren
       }
     }),
   )
+
+  const nameOf = useMemo(() => new Map(people.map((p) => [p.id, p.name])), [people])
 
   const done = optimistic.filter((t) => t.status === 'done').length
   const pct = optimistic.length ? Math.round((done / optimistic.length) * 100) : 0
@@ -71,9 +94,10 @@ export function TaskManager({ tasks, currentUserId }: { tasks: TaskRow[]; curren
           (!category || t.category === category) &&
           (!phase || t.timelinePhase === phase) &&
           (!status || t.status === status) &&
-          (!mine || t.assignedTo.includes(currentUserId)),
+          (!mine || t.assignedTo.includes(currentUserId)) &&
+          (!assignee || (assignee === 'none' ? !t.assignedTo.some((id) => nameOf.has(id)) : t.assignedTo.includes(Number(assignee)))),
       ),
-    [optimistic, category, phase, status, mine, currentUserId],
+    [optimistic, category, phase, status, mine, assignee, nameOf, currentUserId],
   )
 
   const run = (patch: Patch, fn: () => Promise<{ ok: boolean; error?: string }>) =>
@@ -149,6 +173,17 @@ export function TaskManager({ tasks, currentUserId }: { tasks: TaskRow[]; curren
             </option>
           ))}
         </select>
+        {canAssign && (
+          <select aria-label={tm('filterAssignee')} value={assignee} onChange={(e) => setAssignee(e.target.value)} className={selectCls}>
+            <option value="">{tm('anyone')}</option>
+            <option value="none">{tm('unassigned')}</option>
+            {people.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        )}
         <button
           type="button"
           aria-pressed={mine}
@@ -176,6 +211,7 @@ export function TaskManager({ tasks, currentUserId }: { tasks: TaskRow[]; curren
             const subDone = t.subtasks.filter((s) => s.done).length
             const overdue = t.status !== 'done' && t.dueDate && t.dueDate < today
             const open = expanded === t.id
+            const assignees = t.assignedTo.flatMap((id) => (nameOf.has(id) ? [{ id, name: nameOf.get(id)! }] : []))
             return (
               <motion.li
                 key={t.id}
@@ -255,6 +291,21 @@ export function TaskManager({ tasks, currentUserId }: { tasks: TaskRow[]; curren
                       )}
                     </span>
                   </button>
+                  {assignees.length > 0 && (
+                    <span className="flex shrink-0 -space-x-2" title={assignees.map((p) => p.name).join(', ')}>
+                      <span className="sr-only">{tm('assignedToNames', { names: assignees.map((p) => p.name).join(', ') })}</span>
+                      {assignees.slice(0, 3).map((p) => (
+                        <span key={p.id} aria-hidden="true" className="flex size-7 items-center justify-center rounded-full border-2 border-paper bg-sage-soft text-[10px] font-medium text-sage-dark">
+                          {initials(p.name)}
+                        </span>
+                      ))}
+                      {assignees.length > 3 && (
+                        <span aria-hidden="true" className="flex size-7 items-center justify-center rounded-full border-2 border-paper bg-linen text-[10px] font-medium">
+                          +{assignees.length - 3}
+                        </span>
+                      )}
+                    </span>
+                  )}
                   <select
                     aria-label={tm('statusFor', { title: t.title })}
                     value={t.status}
@@ -304,6 +355,27 @@ export function TaskManager({ tasks, currentUserId }: { tasks: TaskRow[]; curren
                           ))}
                         </select>
                       </label>
+                      {canAssign && (
+                        <div role="group" aria-label={tm('assignLabel', { title: t.title })} className="mt-3 ml-9 flex flex-wrap items-center gap-2">
+                          <span className="text-sm text-charcoal/75">{tm('assignedTo')}</span>
+                          {people.map((p) => {
+                            const on = t.assignedTo.includes(p.id)
+                            return (
+                              <button
+                                key={p.id}
+                                type="button"
+                                aria-pressed={on}
+                                onClick={() =>
+                                  run({ type: 'assignee', id: t.id, userId: p.id, assigned: !on }, () => setTaskAssigneeAction(t.id, p.id, !on))
+                                }
+                                className={`min-h-11 border px-3 text-sm transition sm:min-h-9 ${on ? 'border-sage bg-sage text-ivory' : 'border-charcoal/20 bg-white hover:border-gold/60'}`}
+                              >
+                                {p.name}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      )}
                       {t.subtasks.length === 0 && (
                         <p className="mt-2 mb-2 ml-9 hidden text-sm text-charcoal/75 sm:block">
                           {tm('noSubtasks')}

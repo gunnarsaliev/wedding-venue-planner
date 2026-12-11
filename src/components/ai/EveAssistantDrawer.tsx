@@ -1,103 +1,71 @@
 'use client'
 
-import { useChat } from '@ai-sdk/react'
-import { getToolName, isToolUIPart, type UIMessage } from 'ai'
 import { AnimatePresence, motion } from 'motion/react'
 import { useRouter } from 'next/navigation'
-import { useLocale, useTranslations } from 'next-intl'
-import React, { useEffect, useRef, useState } from 'react'
+import { useTranslations } from 'next-intl'
+import { useEffect, useRef, useState } from 'react'
 
 import { EASE_OUT } from '@/components/motion'
-import { celebrate } from '@/components/motion/Celebration'
+import { Icon } from '@/components/ui/Icon'
+import { Link } from '@/i18n/navigation'
+import { CHAT_PATH, EVE_OPEN_COOKIE, EVE_OPEN_EVENT, EVE_WIDTH_CLOSED, EVE_WIDTH_OPEN, newChatId } from '@/lib/eve'
 
-import { RichText } from './RichText'
-
-import { EVE_MUTATING_TOOLS, EVE_OPEN_COOKIE, EVE_OPEN_EVENT, EVE_WIDTH_CLOSED, EVE_WIDTH_OPEN } from '@/lib/eve'
-
-const MUTATING_TOOLS = new Set(EVE_MUTATING_TOOLS)
+import { EveComposer } from './EveComposer'
+import { EveMessages } from './EveMessages'
+import { useEveChat } from './useEveChat'
 
 const STARTERS = ['s1', 's2', 's3', 's4', 's5', 's6'] as const
-
-/** Tools with a progress label in the `Eve.tools` messages. */
-const TOOL_NAMES = new Set([
-  'getWeddingOverview',
-  'listGuests',
-  'addGuests',
-  'updateGuest',
-  'listTasks',
-  'addTask',
-  'updateTask',
-  'listBudget',
-  'logFunding',
-  'logExpense',
-  'compareVenues',
-  'getTimeline',
-  'addTimelineItem',
-])
 
 const DESKTOP_OPEN = EVE_WIDTH_OPEN
 const DESKTOP_CLOSED = EVE_WIDTH_CLOSED
 
-const HISTORY_KEY = 'eve-prompt-history'
-const HISTORY_LIMIT = 50
-
-function loadHistory(): string[] {
-  try {
-    const saved = JSON.parse(localStorage.getItem(HISTORY_KEY) ?? '[]')
-    return Array.isArray(saved) ? saved.filter((x): x is string => typeof x === 'string') : []
-  } catch {
-    return []
-  }
-}
-
 export type EveAssistantDrawerProps = { userName: string; weddingId: number | null; weddingTitle: string | null; currency?: string; initialOpen: boolean }
 
-/** Reads the MCP text result of a tool call (`{ content: [{ type: 'text', text }] }`) as JSON. */
-function toolResult(output: unknown): Record<string, unknown> | null {
-  const text = (output as { content?: { type: string; text?: string }[] } | undefined)?.content?.find((c) => c.type === 'text')?.text
-  try {
-    return text ? (JSON.parse(text) as Record<string, unknown>) : null
-  } catch {
-    return null
-  }
+/** Eve next to any page: a docked panel on desktop, a full-screen sheet on phones. */
+export function EveAssistantDrawer(props: EveAssistantDrawerProps) {
+  // Each conversation belongs to one wedding, so switching weddings starts a new one
+  const [current, setCurrent] = useState(() => ({ weddingId: props.weddingId, chatId: newChatId() }))
+  if (current.weddingId !== props.weddingId) setCurrent({ weddingId: props.weddingId, chatId: newChatId() })
+  const [desktopOpen, setDesktopOpen] = useState(props.initialOpen)
+  const [mobileOpen, setMobileOpen] = useState(false)
+  return (
+    <Drawer
+      key={current.chatId}
+      {...props}
+      chatId={current.chatId}
+      onNewChat={() => setCurrent({ weddingId: props.weddingId, chatId: newChatId() })}
+      desktopOpen={desktopOpen}
+      setDesktopOpen={setDesktopOpen}
+      mobileOpen={mobileOpen}
+      setMobileOpen={setMobileOpen}
+    />
+  )
 }
 
-export function EveAssistantDrawer({ userName, weddingId, weddingTitle, currency = 'EUR', initialOpen }: EveAssistantDrawerProps) {
+function Drawer({
+  userName,
+  weddingId,
+  weddingTitle,
+  currency = 'EUR',
+  chatId,
+  onNewChat,
+  desktopOpen,
+  setDesktopOpen,
+  mobileOpen,
+  setMobileOpen,
+}: Omit<EveAssistantDrawerProps, 'initialOpen'> & {
+  chatId: string
+  onNewChat: () => void
+  desktopOpen: boolean
+  setDesktopOpen: (open: boolean) => void
+  mobileOpen: boolean
+  setMobileOpen: (open: boolean) => void
+}) {
   const router = useRouter()
   const t = useTranslations('Eve')
-  const locale = useLocale()
-  const [desktopOpen, setDesktopOpen] = useState(initialOpen)
-  const [mobileOpen, setMobileOpen] = useState(false)
-  const [input, setInput] = useState('')
   const scrollRef = useRef<HTMLDivElement>(null)
-  const inputRef = useRef<HTMLTextAreaElement>(null)
-  // Prompt history for ↑/↓ (oldest → newest), the current position in it, and the unsent draft
-  const historyRef = useRef<string[] | null>(null)
-  const historyIndexRef = useRef<number | null>(null)
-  const draftRef = useRef('')
-
-  const { messages, sendMessage, status, stop, error, clearError } = useChat({
-    id: `eve-${weddingId ?? 'none'}`, // a fresh conversation per wedding
-    onFinish: ({ message }) => {
-      const mutated = message.parts.some(
-        (p) => isToolUIPart(p) && MUTATING_TOOLS.has(getToolName(p)) && p.state === 'output-available',
-      )
-      if (mutated) router.refresh()
-
-      // Celebrate money Eve recorded, like the dashboard does
-      for (const p of message.parts) {
-        if (!isToolUIPart(p) || getToolName(p) !== 'logFunding' || p.state !== 'output-available') continue
-        const result = toolResult(p.output)
-        const input = (p.input ?? {}) as { receivedAmount?: number; pledgedAmount?: number; fundingSource?: string }
-        const amount = input.receivedAmount ?? input.pledgedAmount ?? 0
-        if (result?.ok !== false && amount > 0) {
-          celebrate({ amount, source: input.fundingSource ?? t('aContributor'), received: input.receivedAmount !== undefined, currency })
-        }
-      }
-    },
-  })
-
-  const busy = status === 'submitted' || status === 'streaming'
+  const { chat, inputRef } = useEveChat({ chatId, weddingId, currency, onMutated: () => router.refresh() })
+  const { messages, status, busy } = chat
 
   // Remember the docked state and reserve page space for the panel on desktop
   useEffect(() => {
@@ -121,7 +89,7 @@ export function EveAssistantDrawer({ userName, weddingId, weddingTitle, currency
     }
     window.addEventListener(EVE_OPEN_EVENT, open)
     return () => window.removeEventListener(EVE_OPEN_EVENT, open)
-  }, [])
+  }, [inputRef, setDesktopOpen, setMobileOpen])
 
   // Esc closes the mobile drawer
   useEffect(() => {
@@ -129,53 +97,7 @@ export function EveAssistantDrawer({ userName, weddingId, weddingTitle, currency
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMobileOpen(false)
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [mobileOpen])
-
-  const send = (text: string) => {
-    const trimmed = text.trim()
-    if (!trimmed || busy) return
-    clearError()
-    sendMessage({ text: trimmed }, { body: { weddingId, locale } })
-    setInput('')
-
-    const history = (historyRef.current ??= loadHistory())
-    if (history.at(-1) !== trimmed) history.push(trimmed)
-    if (history.length > HISTORY_LIMIT) history.splice(0, history.length - HISTORY_LIMIT)
-    try {
-      localStorage.setItem(HISTORY_KEY, JSON.stringify(history))
-    } catch {
-      // storage full or disabled: history still works for this session
-    }
-    historyIndexRef.current = null
-    draftRef.current = ''
-  }
-
-  /** ↑/↓ recall previous prompts, like a terminal. Returns true when it handled the key. */
-  const navigateHistory = (direction: 'up' | 'down', el: HTMLTextAreaElement) => {
-    // In a multi-line message, only jump when the caret is on the first (↑) or last (↓) line
-    const { selectionStart, selectionEnd, value } = el
-    if (selectionStart !== selectionEnd) return false
-    if (direction === 'up' && value.slice(0, selectionStart).includes('\n')) return false
-    if (direction === 'down' && value.slice(selectionEnd).includes('\n')) return false
-
-    const history = (historyRef.current ??= loadHistory())
-    const index = historyIndexRef.current
-    let next: number | null
-    if (direction === 'up') {
-      if (history.length === 0 || index === 0) return false
-      if (index === null) draftRef.current = value
-      next = index === null ? history.length - 1 : index - 1
-    } else {
-      if (index === null) return false
-      next = index + 1 < history.length ? index + 1 : null
-    }
-
-    historyIndexRef.current = next
-    const text = next === null ? draftRef.current : history[next]
-    setInput(text)
-    requestAnimationFrame(() => el.setSelectionRange(text.length, text.length))
-    return true
-  }
+  }, [mobileOpen, setMobileOpen])
 
   const panel = (
     <div className="flex h-full flex-col bg-paper">
@@ -188,17 +110,31 @@ export function EveAssistantDrawer({ userName, weddingId, weddingTitle, currency
             {weddingTitle ? t('planning', { title: weddingTitle }) : t('assistant')}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            setDesktopOpen(false)
-            setMobileOpen(false)
-          }}
-          aria-label={t('close')}
-          className="-mr-2 flex size-11 items-center justify-center text-2xl leading-none text-charcoal/70 transition hover:rotate-90 hover:text-charcoal"
-        >
-          ×
-        </button>
+        <div className="-mr-2 flex shrink-0 items-center">
+          {messages.length > 0 && (
+            <>
+              <button type="button" onClick={onNewChat} aria-label={t('newChat')} title={t('newChat')} className="flex size-10 items-center justify-center text-lg text-charcoal/70 transition hover:text-charcoal">
+                <Icon name="notePencil" />
+              </button>
+              {!busy && (
+                <Link href={`${CHAT_PATH}/${chatId}`} onClick={() => setMobileOpen(false)} aria-label={t('fullPage')} title={t('fullPage')} className="flex size-10 items-center justify-center text-lg text-charcoal/70 transition hover:text-charcoal">
+                  <Icon name="expand" />
+                </Link>
+              )}
+            </>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setDesktopOpen(false)
+              setMobileOpen(false)
+            }}
+            aria-label={t('close')}
+            className="flex size-11 items-center justify-center text-2xl leading-none text-charcoal/70 transition hover:rotate-90 hover:text-charcoal"
+          >
+            ×
+          </button>
+        </div>
       </div>
 
       <div ref={scrollRef} className="flex-1 space-y-4 overflow-y-auto px-5 py-5" aria-live="polite">
@@ -213,8 +149,8 @@ export function EveAssistantDrawer({ userName, weddingId, weddingTitle, currency
                   <motion.li key={s} initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0, transition: { delay: 0.05 * i, duration: 0.4, ease: EASE_OUT } }}>
                     <button
                       type="button"
-                      onClick={() => send(s)}
-                      className="min-h-11 w-full border border-linen bg-white px-3 py-2.5 text-left text-sm transition hover:-translate-x-0.5 hover:border-gold/60 hover:bg-ivory"
+                      onClick={() => chat.send(s)}
+                      className="min-h-11 w-full rounded-xl border border-linen bg-white px-3 py-2.5 text-left text-sm transition hover:-translate-x-0.5 hover:border-gold/60 hover:bg-ivory"
                     >
                       {s}
                     </button>
@@ -227,87 +163,12 @@ export function EveAssistantDrawer({ userName, weddingId, weddingTitle, currency
           </div>
         )}
 
-        {messages.map((m) => (
-          <motion.div key={m.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, ease: EASE_OUT }}>
-            <Message message={m} />
-          </motion.div>
-        ))}
-
-        <AnimatePresence>
-          {status === 'submitted' && (
-            <motion.p
-              key="thinking"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="flex items-center gap-2 text-sm text-charcoal/75 italic"
-            >
-              <span className="flex gap-1" aria-hidden="true">
-                {[0, 1, 2].map((i) => (
-                  <motion.span
-                    key={i}
-                    className="size-1.5 rounded-full bg-gold"
-                    animate={{ y: [0, -4, 0], opacity: [0.5, 1, 0.5] }}
-                    transition={{ duration: 0.9, repeat: Infinity, delay: i * 0.15 }}
-                  />
-                ))}
-              </span>
-              {t('thinking')}
-            </motion.p>
-          )}
-        </AnimatePresence>
-        {error && (
-          <p role="alert" className="border-l-2 border-red-700/60 bg-red-50/60 px-3 py-2 text-sm text-red-900">
-            {t('error')}
-          </p>
-        )}
+        <EveMessages chat={chat} />
       </div>
 
-      <form
-        onSubmit={(e) => {
-          e.preventDefault()
-          send(input)
-        }}
-        className="border-t border-linen p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
-      >
-        <div className="flex items-end gap-2 border border-linen bg-white p-2 focus-within:border-sage">
-          <label htmlFor="eve-input" className="sr-only">
-            {t('messageLabel')}
-          </label>
-          <textarea
-            id="eve-input"
-            ref={inputRef}
-            rows={1}
-            value={input}
-            disabled={!weddingId}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing) return
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault()
-                send(input)
-              } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey) {
-                if (navigateHistory(e.key === 'ArrowUp' ? 'up' : 'down', e.currentTarget)) e.preventDefault()
-              }
-            }}
-            placeholder={weddingId ? t('placeholder') : t('noWeddingSelected')}
-            className="max-h-32 min-h-[2.25rem] flex-1 resize-none bg-transparent px-2 py-1.5 text-base focus:outline-none sm:text-sm"
-          />
-          {busy ? (
-            <button type="button" onClick={stop} className="min-h-10 shrink-0 bg-charcoal px-3 py-2 text-[11px] tracking-[0.15em] text-ivory uppercase">
-              {t('stop')}
-            </button>
-          ) : (
-            <button
-              type="submit"
-              disabled={!input.trim() || !weddingId}
-              className="min-h-10 shrink-0 bg-sage px-3 py-2 text-[11px] tracking-[0.15em] text-ivory uppercase transition hover:bg-sage-dark active:scale-95 disabled:opacity-40"
-            >
-              {t('send')}
-            </button>
-          )}
-        </div>
-      </form>
+      <div className="border-t border-linen p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <EveComposer chat={chat} inputRef={inputRef} disabled={!weddingId} onSend={chat.send} />
+      </div>
     </div>
   )
 
@@ -365,36 +226,5 @@ export function EveAssistantDrawer({ userName, weddingId, weddingTitle, currency
         )}
       </AnimatePresence>
     </>
-  )
-}
-
-function Message({ message }: { message: UIMessage }) {
-  const t = useTranslations('Eve')
-  const isUser = message.role === 'user'
-  return (
-    <div className={isUser ? 'flex justify-end' : ''}>
-      <div className={isUser ? 'max-w-[85%] bg-sage px-3.5 py-2.5 text-[15px] text-ivory sm:text-sm' : 'w-full space-y-2 text-[15px] leading-relaxed sm:text-sm'}>
-        {message.parts.map((part, i) => {
-          if (part.type === 'text') {
-            return isUser ? <p key={i} className="whitespace-pre-wrap">{part.text}</p> : <RichText key={i} text={part.text} />
-          }
-          if (isToolUIPart(part)) {
-            const name = getToolName(part)
-            const [running, done] = TOOL_NAMES.has(name)
-              ? [t(`tools.${name}.running` as 'tools.addGuests.running'), t(`tools.${name}.done` as 'tools.addGuests.done')]
-              : [t('working'), t('done')]
-            const finished = part.state === 'output-available'
-            const failed = part.state === 'output-error'
-            return (
-              <p key={i} className="flex items-center gap-2 text-[11px] tracking-[0.1em] text-charcoal/70 uppercase">
-                <span className={`size-1.5 rounded-full ${failed ? 'bg-red-700' : finished ? 'bg-sage' : 'animate-pulse bg-gold'}`} />
-                {failed ? t('stepFailed') : finished ? done : running}
-              </p>
-            )
-          }
-          return null
-        })}
-      </div>
-    </div>
   )
 }

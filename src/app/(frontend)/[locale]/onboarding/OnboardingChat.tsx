@@ -1,17 +1,21 @@
 'use client'
 
 import { useChat } from '@ai-sdk/react'
-import { DefaultChatTransport, getToolName, isToolUIPart, type UIMessage } from 'ai'
+import { DefaultChatTransport, getToolName, isToolUIPart, lastAssistantMessageIsCompleteWithToolCalls, type UIMessage } from 'ai'
 import { AnimatePresence, motion } from 'motion/react'
 import { useLocale, useTranslations } from 'next-intl'
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 
 import { RichText } from '@/components/ai/RichText'
 import { EASE_OUT } from '@/components/motion'
+import { Icon } from '@/components/ui/Icon'
 import { eyebrowCls } from '@/components/ui/styles'
 import { Link } from '@/i18n/navigation'
 
+import { ASK_TOOL_NAMES, type AskOutput, type AskToolName } from '@/lib/onboarding/chatTools'
+
 import { selectWeddingAction } from '../actions'
+import { AskWidget } from './widgets'
 
 type Props = {
   userName: string
@@ -22,6 +26,60 @@ type Props = {
 }
 
 type CompleteResult = { ok: true; weddingId: number } | { ok: false; error: string }
+
+const isAskTool = (name: string): boolean => (ASK_TOOL_NAMES as string[]).includes(name)
+
+/** Eve's little sparkle badge, with a gentle twinkle. */
+function EveAvatar() {
+  return (
+    <motion.span
+      aria-hidden="true"
+      initial={{ scale: 0.5, rotate: -30, opacity: 0 }}
+      animate={{ scale: 1, rotate: 0, opacity: 1 }}
+      transition={{ type: 'spring', stiffness: 360, damping: 18 }}
+      className="flex size-7 shrink-0 items-center justify-center rounded-full bg-gold/15 text-gold"
+    >
+      <Icon name="sparkle" className="text-sm" />
+    </motion.span>
+  )
+}
+
+function EveBubble({ text }: { text: string }) {
+  return (
+    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, ease: EASE_OUT }} className="flex max-w-[92%] gap-3">
+      <EveAvatar />
+      <div className="min-w-0 space-y-2 pt-0.5 text-[15px] leading-relaxed">
+        <RichText text={text} />
+      </div>
+    </motion.div>
+  )
+}
+
+function UserBubble({ text }: { text: string }) {
+  return (
+    <motion.div
+      layout
+      initial={{ opacity: 0, x: 24, scale: 0.96 }}
+      animate={{ opacity: 1, x: 0, scale: 1, transition: { type: 'spring', stiffness: 320, damping: 28 } }}
+      exit={{ opacity: 0 }}
+      className="flex justify-end"
+    >
+      <p className="max-w-[85%] bg-sage px-3.5 py-2.5 text-[15px] whitespace-pre-wrap text-ivory">{text}</p>
+    </motion.div>
+  )
+}
+
+/** The widget waiting for an answer, if any (always in the last assistant message). */
+function pendingAsk(messages: UIMessage[]): { toolCallId: string; name: AskToolName } | null {
+  const last = messages[messages.length - 1]
+  if (last?.role !== 'assistant') return null
+  for (const part of last.parts) {
+    if (isToolUIPart(part) && isAskTool(getToolName(part)) && part.state === 'input-available') {
+      return { toolCallId: part.toolCallId, name: getToolName(part) as AskToolName }
+    }
+  }
+  return null
+}
 
 /** The completeOnboarding tool result in a message, if Eve has called it. */
 function completion(message: UIMessage): { state: 'running' | 'done' | 'failed'; weddingId?: number } | null {
@@ -38,6 +96,7 @@ function completion(message: UIMessage): { state: 'running' | 'done' | 'failed';
 /** Conversational onboarding: Eve asks the setup questions, then creates the workspace. */
 export function OnboardingChat({ userName, agencyMode, newClient, knownTitle }: Props) {
   const t = useTranslations('OnboardingChat')
+  const tw = useTranslations('OnboardingWidgets')
   const locale = useLocale()
   const [input, setInput] = useState('')
   const [, startTransition] = useTransition()
@@ -52,18 +111,27 @@ export function OnboardingChat({ userName, agencyMode, newClient, knownTitle }: 
       ? t('greetingAgency', { name: firstName })
       : t('greetingCouple', { name: firstName })
 
-  const { messages, sendMessage, status, stop, error, regenerate } = useChat({
+  // Set when the user answers a widget, so only those answers are auto-sent back to Eve
+  const answeredAsk = useRef(false)
+  const { messages, sendMessage, status, stop, error, regenerate, addToolOutput } = useChat({
     id: `onboarding-${newClient ? 'client' : 'own'}`,
     transport: new DefaultChatTransport({ api: '/api/onboarding/chat', body: { locale, newClient } }),
     messages: [{ id: 'greeting', role: 'assistant', parts: [{ type: 'text', text: greeting }] }] as UIMessage[],
+    sendAutomaticallyWhen: ({ messages }) => {
+      if (!answeredAsk.current || !lastAssistantMessageIsCompleteWithToolCalls({ messages })) return false
+      answeredAsk.current = false
+      return true
+    },
   })
 
   const busy = status === 'submitted' || status === 'streaming'
   const result = useMemo(() => [...messages].reverse().map(completion).find(Boolean) ?? null, [messages])
-  const last = messages[messages.length - 1]
-  const lastText = last?.role === 'assistant' ? last.parts.map((p) => (p.type === 'text' ? p.text : '')).join('') : ''
-  // A bullet list from Eve is the summary she asks to confirm
-  const awaitingConfirm = !busy && !result && /^\s*[-*•]\s+/m.test(lastText)
+  const pending = pendingAsk(messages)
+
+  const answer = (target: { toolCallId: string; name: AskToolName }, output: AskOutput) => {
+    answeredAsk.current = true
+    void addToolOutput({ tool: target.name, toolCallId: target.toolCallId, output })
+  }
 
   // Once the workspace exists, make it the active wedding and open the dashboard
   useEffect(() => {
@@ -86,7 +154,9 @@ export function OnboardingChat({ userName, agencyMode, newClient, knownTitle }: 
   const send = (text: string) => {
     const trimmed = text.trim()
     if (!trimmed || busy || result?.state === 'done') return
-    sendMessage({ text: trimmed })
+    // Typing while a widget is open answers that widget in the user's own words
+    if (pending) answer(pending, { display: trimmed, typed: trimmed })
+    else sendMessage({ text: trimmed })
     setInput('')
   }
 
@@ -97,34 +167,43 @@ export function OnboardingChat({ userName, agencyMode, newClient, knownTitle }: 
       <header className="shrink-0">
         <p className={eyebrowCls}>{agencyMode ? t('eyebrowAgency') : t('eyebrowCouple')}</p>
         <h1 className="mt-3 font-serif text-4xl font-medium sm:text-5xl">
-          {t('title')} <span className="text-gold">✦</span>
+          {t('title')}{' '}
+          <motion.span
+            className="inline-flex text-gold"
+            animate={{ rotate: [0, 18, 0], scale: [1, 1.15, 1] }}
+            transition={{ duration: 2.4, repeat: Infinity, repeatDelay: 2.5, ease: 'easeInOut' }}
+          >
+            <Icon name="sparkle" className="text-[0.7em]" />
+          </motion.span>
         </h1>
         <p className="mt-2 text-sm text-charcoal/75">{t('subtitle')}</p>
       </header>
 
       <div ref={scrollRef} className="mt-6 flex-1 space-y-4 overflow-y-auto border-y border-linen py-6" aria-live="polite">
-        {messages.map((m) => {
-          const text = m.parts.map((p) => (p.type === 'text' ? p.text : '')).join('')
-          if (!text.trim()) return null
-          const isUser = m.role === 'user'
-          return (
-            <motion.div
-              key={m.id}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.35, ease: EASE_OUT }}
-              className={isUser ? 'flex justify-end' : ''}
-            >
-              {isUser ? (
-                <p className="max-w-[85%] bg-sage px-3.5 py-2.5 text-[15px] whitespace-pre-wrap text-ivory">{text}</p>
-              ) : (
-                <div className="max-w-[92%] space-y-2 text-[15px] leading-relaxed">
-                  <RichText text={text} />
-                </div>
-              )}
-            </motion.div>
-          )
-        })}
+        {messages.map((m) =>
+          m.parts.map((part, i) => {
+            const key = `${m.id}-${i}`
+            if (part.type === 'text') {
+              if (!part.text.trim()) return null
+              return m.role === 'user' ? <UserBubble key={key} text={part.text} /> : <EveBubble key={key} text={part.text} />
+            }
+            if (!isToolUIPart(part) || !isAskTool(getToolName(part))) return null
+            const name = getToolName(part) as AskToolName
+            // One slot per question: the widget morphs into the user's answer
+            return (
+              <AnimatePresence key={part.toolCallId} mode="wait" initial={false}>
+                {part.state === 'output-available' ? (
+                  <UserBubble key="answer" text={(part.output as AskOutput).display} />
+                ) : part.state === 'input-available' ? (
+                  <div key="widget">
+                    <AskWidget name={name} input={part.input} onAnswer={(output) => answer({ toolCallId: part.toolCallId, name }, output)} />
+                    <p className="mt-1.5 text-xs text-charcoal/60 italic">{tw('orType')}</p>
+                  </div>
+                ) : null}
+              </AnimatePresence>
+            )
+          }),
+        )}
 
         <AnimatePresence>
           {(status === 'submitted' || result?.state === 'running') && (
@@ -145,15 +224,27 @@ export function OnboardingChat({ userName, agencyMode, newClient, knownTitle }: 
         </AnimatePresence>
 
         {done && (
-          <p role="status" className="border-l-2 border-sage bg-sage-soft px-3 py-2 text-sm text-sage-dark">
-            ✓ {t('created')}
-          </p>
+          <motion.p
+            role="status"
+            initial={{ opacity: 0, scale: 0.96 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="flex items-center gap-2 border-l-2 border-sage bg-sage-soft px-3 py-2 text-sm text-sage-dark"
+          >
+            <motion.span initial={{ scale: 0 }} animate={{ scale: [0, 1.3, 1] }} transition={{ duration: 0.5, ease: EASE_OUT }} className="flex">
+              <Icon name="checkCircle" className="text-lg" />
+            </motion.span>
+            {t('created')}
+          </motion.p>
         )}
         {(error || result?.state === 'failed') && !busy && (
           <div role="alert" className="flex items-center justify-between gap-3 border-l-2 border-red-700/60 bg-red-50/60 px-3 py-2 text-sm text-red-900">
-            <span>{error ? t('error') : t('failed')}</span>
+            <span className="flex items-center gap-2">
+              <Icon name="warning" className="text-base" />
+              {error ? t('error') : t('failed')}
+            </span>
             {error && (
-              <button type="button" onClick={() => regenerate()} className="shrink-0 font-medium underline">
+              <button type="button" onClick={() => regenerate()} className="inline-flex shrink-0 items-center gap-1.5 font-medium underline">
+                <Icon name="retry" />
                 {t('retry')}
               </button>
             )}
@@ -163,17 +254,24 @@ export function OnboardingChat({ userName, agencyMode, newClient, knownTitle }: 
 
       {!done && (
         <div className="shrink-0 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          {messages.length > 1 && !busy && (
+          {messages.length > 1 && !busy && !pending && (
             <div className="mb-2 flex flex-wrap gap-2">
-              {(awaitingConfirm ? [t('confirm')] : [t('skip'), t('notSure')]).map((reply) => (
-                <button
+              {([
+                [t('skip'), 'skip'],
+                [t('notSure'), 'calendarX'],
+              ] as const).map(([reply, icon]) => (
+                <motion.button
                   key={reply}
                   type="button"
                   onClick={() => send(reply)}
-                  className="min-h-9 border border-linen bg-white px-3 text-sm transition hover:border-gold/60 hover:bg-ivory"
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  whileTap={{ scale: 0.95 }}
+                  className="inline-flex min-h-9 items-center gap-1.5 border border-linen bg-white px-3 text-sm transition-colors hover:border-gold/60 hover:bg-ivory"
                 >
+                  <Icon name={icon} className="text-charcoal/60" />
                   {reply}
-                </button>
+                </motion.button>
               ))}
             </div>
           )}
@@ -204,22 +302,25 @@ export function OnboardingChat({ userName, agencyMode, newClient, knownTitle }: 
               className="max-h-32 min-h-[2.25rem] flex-1 resize-none bg-transparent px-2 py-1.5 text-base focus:outline-none"
             />
             {busy ? (
-              <button type="button" onClick={stop} className="min-h-10 shrink-0 bg-charcoal px-3 py-2 text-[11px] tracking-[0.15em] text-ivory uppercase">
+              <button type="button" onClick={stop} className="inline-flex min-h-10 shrink-0 items-center gap-1.5 bg-charcoal px-3 py-2 text-[11px] tracking-[0.15em] text-ivory uppercase">
+                <Icon name="stop" className="text-sm" />
                 {t('stop')}
               </button>
             ) : (
               <button
                 type="submit"
                 disabled={!input.trim()}
-                className="min-h-10 shrink-0 bg-sage px-3 py-2 text-[11px] tracking-[0.15em] text-ivory uppercase transition hover:bg-sage-dark active:scale-95 disabled:opacity-40"
+                className="group inline-flex min-h-10 shrink-0 items-center gap-1.5 bg-sage px-3 py-2 text-[11px] tracking-[0.15em] text-ivory uppercase transition hover:bg-sage-dark active:scale-95 disabled:opacity-40"
               >
                 {t('send')}
+                <Icon name="send" className="text-sm transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
               </button>
             )}
           </form>
           <p className="mt-3 text-center text-xs text-charcoal/70">
             {t('preferForm')}{' '}
-            <Link href={newClient ? '/onboarding/form?newClient=true' : '/onboarding/form'} className="text-sage underline hover:text-gold">
+            <Link href={newClient ? '/onboarding/form?newClient=true' : '/onboarding/form'} className="inline-flex items-center gap-1 text-sage underline hover:text-gold">
+              <Icon name="listBullets" />
               {t('useForm')}
             </Link>
           </p>

@@ -65,7 +65,10 @@ export const Posts: CollectionConfig = {
       maxLength: 320,
       localized: true,
       admin: {
-        description: { en: 'Short summary for post cards and search results.', bg: 'Кратко резюме за картите и резултатите от търсене.' },
+        description: {
+          en: 'Answer first: the article’s main answer in 1–2 sentences. Shown under the title and on cards; search and AI assistants often quote it.',
+          bg: 'Първо отговорът: основният отговор на статията в 1–2 изречения. Показва се под заглавието и в картите; търсачките и AI асистентите често го цитират.',
+        },
       },
     },
     { name: 'featuredImage', label: { en: 'Featured image', bg: 'Основно изображение' }, type: 'upload', relationTo: 'media' },

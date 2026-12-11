@@ -242,3 +242,76 @@ export const addTimelineItemShape = {
   audience: z.enum(TIMELINE_AUDIENCES).default('Public Guest Program'),
   notes: z.string().max(2000).optional(),
 }
+
+/* ---------------- Seating ---------------- */
+
+export const getSeatingShape = { weddingId }
+
+export const seatGuestsShape = {
+  weddingId,
+  seats: z
+    .array(
+      z.object({
+        guest: z.string().min(1).max(160).describe('Guest name (or part of it), or family/group name when wholeGroup is true'),
+        table: z
+          .string()
+          .max(40)
+          .nullable()
+          .describe('Table name ("Table 3", "Head table") or just its number; null to remove the guest from their table'),
+        wholeGroup: z.boolean().default(false).describe('Seat everyone in that family/group, not one guest'),
+      }),
+    )
+    .min(1)
+    .max(100),
+  createMissingTables: z.boolean().default(false).describe('Create a round table when the named table does not exist yet'),
+}
+
+export const autoArrangeSeatingShape = {
+  weddingId,
+  mode: z
+    .enum(['fill', 'all'])
+    .default('fill')
+    .describe('fill: keep current seats and place everyone else; all: redo the whole plan from scratch'),
+  children: z
+    .enum(['family', 'kidsTable'])
+    .default('family')
+    .describe("family: children sit with their family; kidsTable: children get their own table with their parents nearby (needs 3+ children; infants always stay with family)"),
+  addTablesIfNeeded: z.boolean().default(false).describe("Add round tables of 8 when there are not enough seats or no free table for a kids' table"),
+}
+
+export const addSeatingRuleShape = {
+  weddingId,
+  guestA: z.string().min(1).max(160).describe('First guest name'),
+  guestB: z.string().min(1).max(160).describe('Second guest name'),
+  type: z.enum(['together', 'apart']).describe('together: must share a table; apart: must never share a table'),
+}
+
+export const getGiftListShape = { weddingId }
+
+const giftFields = {
+  title: z.string().trim().min(1).max(140).describe('Short gift name, e.g. "KitchenAid stand mixer" or "Honeymoon in Japan"'),
+  kind: z.enum(['item', 'fund']).optional().describe('item = a physical gift guests reserve; fund = money fund guests pledge to (honeymoon, new home…)'),
+  description: z.string().max(600).optional(),
+  url: z.url().max(1000).optional().describe('Shop link (https)'),
+  imageUrl: z.url().max(1000).optional(),
+  price: z.number().min(0).optional().describe('Price per item, in the wedding currency'),
+  quantity: z.number().int().min(1).max(100).optional().describe('How many of this item (e.g. 6 wine glasses)'),
+  goal: z.number().min(0).optional().describe('Fund target amount; 0 or omitted = no target'),
+  priority: z.enum(['mustHave', 'niceToHave']).optional(),
+  hidden: z.boolean().optional().describe('Hide from guests without deleting'),
+}
+
+export const addGiftsShape = {
+  weddingId,
+  gifts: z.array(z.object(giftFields)).min(1).max(30),
+  enableList: z.boolean().optional().describe('Also switch the gift list on for guests'),
+}
+
+export const updateGiftShape = {
+  weddingId,
+  gift: z.string().min(1).max(140).describe('Title (or part of it) of the gift to change'),
+  changes: z
+    .object({ ...giftFields, title: giftFields.title.optional(), received: z.boolean().optional().describe('The couple has received it') })
+    .describe('Only the fields to change'),
+  remove: z.boolean().optional().describe('Delete the gift (and any reservations for it). Confirm with the user first.'),
+}

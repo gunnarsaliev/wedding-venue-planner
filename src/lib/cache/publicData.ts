@@ -22,7 +22,7 @@ export const getPublicWedding = cache((slug: string) =>
         limit: 1,
         depth: 0,
         pagination: false,
-        select: { slug: true, title: true, city: true, weddingDate: true, estimatedGuests: true, agencyName: true },
+        select: { slug: true, title: true, city: true, weddingDate: true, estimatedGuests: true, agencyName: true, currency: true, giftList: true },
         overrideAccess: true,
       })
       return docs[0] ?? null

@@ -1,9 +1,11 @@
 import { getLocale, getTranslations } from 'next-intl/server'
 import { cache } from 'react'
 
+import { Icon } from '@/components/ui/Icon'
 import { Rings } from '@/components/ui/Rings'
 import { eyebrowCls } from '@/components/ui/styles'
 import { INTL_LOCALE, type Locale } from '@/i18n/locales'
+import { Link } from '@/i18n/navigation'
 import { getPublicTimeline, getPublicWedding } from '@/lib/cache/publicData'
 import { getPayloadClient } from '@/lib/session'
 
@@ -76,6 +78,23 @@ export async function RsvpInvitation({ slug, data, guest }: { slug: string; data
               </li>
             ))}
           </ol>
+        </section>
+      )}
+
+      {wedding.giftList?.enabled && (
+        <section className="mt-14 text-center" aria-labelledby="gifts-heading">
+          <h2 id="gifts-heading" className="font-serif text-3xl font-medium">
+            {t('giftsTitle')}
+          </h2>
+          <p className="mx-auto mt-3 max-w-md text-charcoal/75">{t('giftsBody')}</p>
+          <Link
+            href={guest ? `/rsvp/${slug}/${guest.slug}/gifts` : `/rsvp/${slug}/gifts`}
+            className="group mt-5 inline-flex min-h-11 items-center gap-2 border border-charcoal px-5 text-[11px] tracking-[0.18em] uppercase transition-colors hover:bg-charcoal hover:text-ivory"
+          >
+            <Icon name="heart" className="text-gold" />
+            {t('giftsLink')}
+            <Icon name="arrowRight" className="transition-transform group-hover:translate-x-0.5" />
+          </Link>
         </section>
       )}
 
