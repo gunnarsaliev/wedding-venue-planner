@@ -39,6 +39,18 @@ export const TIMELINE_PHASES = [
 ] as const
 export type TimelinePhase = (typeof TIMELINE_PHASES)[number]
 
+/**
+ * What each phase is about. The stored values are legacy names; the phases'
+ * dates are fitted to each wedding's preparation time (src/lib/tasks/phases.ts).
+ */
+export const TIMELINE_PHASE_LABELS: Record<TimelinePhase, string> = {
+  '9-12 Months Out': 'Foundations',
+  '6-8 Months Out': 'Bookings & guests',
+  '3-5 Months Out': 'The details',
+  '1 Month Out': 'Final touches',
+  'Wedding Week': 'Wedding week',
+}
+
 export const TASK_STATUSES = ['todo', 'in_progress', 'waiting', 'done'] as const
 export type TaskStatus = (typeof TASK_STATUSES)[number]
 export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
@@ -47,6 +59,19 @@ export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
   waiting: 'Waiting',
   done: 'Done',
 }
+
+/** Most urgent first: the order also drives "sort by priority". */
+export const TASK_PRIORITIES = ['urgent', 'high', 'medium', 'low'] as const
+export type TaskPriority = (typeof TASK_PRIORITIES)[number]
+export const TASK_PRIORITY_LABELS: Record<TaskPriority, string> = {
+  urgent: 'Urgent',
+  high: 'High',
+  medium: 'Medium',
+  low: 'Low',
+}
+
+/** One reaction per person per comment, from this set. */
+export const COMMENT_REACTIONS = ['👍', '❤️', '🎉', '😂', '👀', '🙏'] as const
 
 export const EXPENSE_CATEGORIES = [
   'Venue, Catering & Rooms',

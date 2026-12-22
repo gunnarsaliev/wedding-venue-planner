@@ -29,9 +29,9 @@ const MAIN: NavItem[] = [
   { href: '/dashboard/guests', key: 'guests', icon: 'users' },
   { href: '/dashboard/seating', key: 'seating', icon: 'chair' },
   { href: '/dashboard/gifts', key: 'gifts', icon: 'gift' },
+  { href: '/dashboard/tasks', key: 'checklist', icon: 'listChecks' },
 ]
 const MORE: NavItem[] = [
-  { href: '/dashboard#tasks-heading', key: 'checklist', icon: 'listChecks' },
   { href: '/dashboard/team', key: 'team', icon: 'usersThree' },
   { href: '/admin', key: 'admin', icon: 'gear', external: true },
   { href: '/blog', key: 'blog', icon: 'newspaper' },
@@ -218,6 +218,7 @@ export function Sidebar({
                 <li key={w.id}>
                   <form action={selectWeddingAction} onSubmit={onNavigate}>
                     <input type="hidden" name="weddingId" value={w.id} />
+                    <input type="hidden" name="returnTo" value={pathname} />
                     <button type="submit" title={w.title} aria-current={w.id === data.activeWeddingId ? 'true' : undefined} className={`${row} ${tone(false)} ${w.id === data.activeWeddingId ? 'font-medium' : ''}`}>
                       <Icon name="heart" className={w.id === data.activeWeddingId ? 'text-gold' : 'text-charcoal/25'} />
                       <span className="truncate">{w.title}</span>

@@ -1,4 +1,5 @@
 import { postgresAdapter } from '@payloadcms/db-postgres'
+import { resendAdapter } from '@payloadcms/email-resend'
 import { lexicalEditor } from '@payloadcms/richtext-lexical'
 import { mcpPlugin } from '@payloadcms/plugin-mcp'
 import { s3Storage } from '@payloadcms/storage-s3'
@@ -14,6 +15,7 @@ import { Media } from './collections/Media'
 import { Locations } from './collections/Locations'
 import { Weddings } from './collections/Weddings'
 import { Tasks } from './collections/Tasks'
+import { TaskComments } from './collections/TaskComments'
 import { BudgetItems } from './collections/BudgetItems'
 import { GiftReservations } from './collections/GiftReservations'
 import { Gifts } from './collections/Gifts'
@@ -54,6 +56,23 @@ const storage = {
 }
 const s3Enabled = Boolean(storage.bucket && storage.accessKeyId && storage.secretAccessKey && storage.endpoint)
 
+/**
+ * Resend email (admin password resets and anything sent via payload.sendEmail).
+ * Enabled only when RESEND_API_KEY is set; otherwise Payload logs emails to the
+ * console instead of sending them. The from address must be on a domain
+ * verified in Resend (onboarding@resend.dev only delivers to your own account).
+ */
+const resendApiKey = env('RESEND_API_KEY')
+const email = resendApiKey
+  ? resendAdapter({
+      apiKey: resendApiKey,
+      defaultFromAddress: env('EMAIL_FROM_ADDRESS') || 'onboarding@resend.dev',
+      defaultFromName: env('EMAIL_FROM_NAME') || 'Vows & Venues',
+      // Optional: send every email to one inbox while testing
+      ...(env('EMAIL_OVERRIDE_TO') ? { overrideRecipientAddress: env('EMAIL_OVERRIDE_TO') } : {}),
+    })
+  : undefined
+
 export default buildConfig({
   admin: {
     user: Users.slug,
@@ -67,8 +86,9 @@ export default buildConfig({
       beforeLogin: ['@/components/admin/WeddingLoginHeader#WeddingLoginHeader'],
     },
   },
-  collections: [Weddings, Tasks, BudgetItems, Locations, Vendors, Guests, SeatingTables, SeatingRules, Gifts, GiftReservations, WeddingTimeline, Posts, Categories, Pages, Faqs, ContactMessages, Users, TeamInvites, EveChats, Media],
+  collections: [Weddings, Tasks, TaskComments, BudgetItems, Locations, Vendors, Guests, SeatingTables, SeatingRules, Gifts, GiftReservations, WeddingTimeline, Posts, Categories, Pages, Faqs, ContactMessages, Users, TeamInvites, EveChats, Media],
   editor: lexicalEditor(),
+  email,
   /** Content languages: fields marked `localized: true` store one value per locale */
   localization: {
     locales: LOCALES.map((code) => ({ code, label: LOCALE_LABELS[code] })),

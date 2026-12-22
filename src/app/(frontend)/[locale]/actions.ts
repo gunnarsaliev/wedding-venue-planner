@@ -30,5 +30,7 @@ export async function selectWeddingAction(formData: FormData) {
       maxAge: 60 * 60 * 24 * 180,
     })
   }
-  localeRedirect({ href: '/dashboard', locale })
+  // Stay in the same workspace section (e.g. the checklist), now for the chosen wedding.
+  const returnTo = String(formData.get('returnTo') ?? '')
+  localeRedirect({ href: /^\/dashboard(\/[a-z-]+)?$/.test(returnTo) ? returnTo : '/dashboard', locale })
 }

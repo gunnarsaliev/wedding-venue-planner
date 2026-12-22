@@ -18,11 +18,11 @@ import { daysUntil, summarizeGuests } from '@/lib/overview'
 import { relIds } from '@/lib/relation'
 import { getCurrentUser, getPayloadClient, getUserWeddings, resolveActiveWedding } from '@/lib/session'
 import { loadPeople } from '@/lib/team/service'
+import { isOverdue, toDay, todayDay } from '@/lib/tasks/logic'
 import type { User, Wedding } from '@/payload-types'
 
 import { selectWeddingAction } from '../actions'
 import { BudgetManager, type BudgetRow } from './BudgetManager'
-import { TaskManager, type TaskRow } from './TaskManager'
 import { TimelineEditor } from './TimelineEditor'
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -53,7 +53,7 @@ async function loadWorkspace(payload: Payload, user: User, weddingId: number) {
         ...base,
         sort: 'dueDate',
         limit: 2000,
-        select: { title: true, category: true, timelinePhase: true, status: true, dueDate: true, assignedTo: true, subtasks: true },
+        select: { title: true, timelinePhase: true, status: true, priority: true, dueDate: true, assignedTo: true, subtasks: true },
       }),
     ),
     scoped(() => payload.find({ collection: 'budget-items', ...base, limit: 2000 })),
@@ -223,16 +223,18 @@ async function Workspace({ payload, user, wedding }: { payload: Payload; user: U
   const days = daysUntil(wedding.weddingDate)
   const canSeeBudget = user.role !== 'vendor'
 
-  const taskRows: TaskRow[] = tasks.map((t) => ({
-    id: t.id,
-    title: t.title,
-    category: t.category ?? null,
-    timelinePhase: t.timelinePhase ?? null,
-    status: (t.status ?? 'todo') as TaskRow['status'],
-    dueDate: t.dueDate ?? null,
-    assignedTo: relIds(t.assignedTo),
-    subtasks: (t.subtasks ?? []).map((s, i) => ({ id: s.id ?? String(i), label: s.label, done: Boolean(s.done) })),
-  }))
+  // Checklist summary: readiness and what's next (the full manager is /dashboard/tasks)
+  const today = todayDay()
+  const taskDone = tasks.filter((task) => task.status === 'done').length
+  const taskPct = tasks.length ? Math.round((taskDone / tasks.length) * 100) : 0
+  const openTasks = tasks
+    .filter((task) => task.status !== 'done')
+    .map((task) => ({ ...task, day: toDay(task.dueDate) }))
+    .sort((a, b) => (a.day && b.day ? a.day.localeCompare(b.day) : a.day ? -1 : b.day ? 1 : 0))
+  const overdueCount = openTasks.filter((task) => isOverdue({ status: task.status ?? 'todo', dueDate: task.day }, today)).length
+  const mineCount = openTasks.filter((task) => relIds(task.assignedTo).includes(user.id)).length
+  const nextUp = openTasks.slice(0, 5)
+  const nameOf = new Map(people.map((p) => [p.id, p.name]))
 
   const dietary = guests
     .filter((g) => g.rsvpStatus !== 'Declined' && g.dietaryRestrictions?.trim())
@@ -450,25 +452,89 @@ async function Workspace({ payload, user, wedding }: { payload: Payload; user: U
 
       {/* Tasks */}
       <Reveal as="section" aria-labelledby="tasks-heading" className={`${cardCls} mt-8 p-5 sm:mt-10 sm:p-8`}>
-        <div className="mb-6 flex flex-wrap items-start justify-between gap-x-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <p className={eyebrowCls}>{t('taskManager')}</p>
             <h3 id="tasks-heading" className="mt-1 font-serif text-3xl font-medium">
               {t('yourChecklist')}
             </h3>
           </div>
-          {user.role !== 'vendor' && (
-            <Link href="/dashboard/team" className="min-h-11 content-center text-xs font-medium tracking-[0.15em] text-sage uppercase hover:text-gold">
-              {t('manageTeam')}
+          <div className="flex flex-wrap items-center gap-x-5">
+            {user.role !== 'vendor' && (
+              <Link href="/dashboard/team" className="min-h-11 content-center text-xs font-medium tracking-[0.15em] text-sage uppercase hover:text-gold">
+                {t('manageTeam')}
+              </Link>
+            )}
+            <Link href="/dashboard/tasks" className={`${btnSecondary} px-4 py-2.5`}>
+              {t('openChecklist')}
             </Link>
-          )}
+          </div>
         </div>
-        <TaskManager
-          tasks={taskRows}
-          currentUserId={user.id}
-          people={people.map(({ id, name }) => ({ id, name }))}
-          canAssign={user.role !== 'vendor'}
-        />
+
+        <div className="mt-6 grid gap-8 lg:grid-cols-[1fr_1.5fr]">
+          <div>
+            <p className="font-serif text-4xl font-medium">
+              <AnimatedNumber value={taskPct} suffix="%" />{' '}
+              <span className="text-base text-charcoal/75 italic">{t('tasksDoneOf', { done: taskDone, total: tasks.length })}</span>
+            </p>
+            <ProgressBar value={taskPct} className="mt-3 h-2 bg-linen" barClassName="bg-gradient-to-r from-sage to-gold" label={t('tasksComplete')} />
+            <dl className="mt-5 grid grid-cols-3 gap-px overflow-hidden border border-linen bg-linen text-center">
+              {(
+                [
+                  [t('tasksOpen'), openTasks.length, 'text-charcoal'],
+                  [t('tasksOverdue'), overdueCount, overdueCount > 0 ? 'text-red-800' : 'text-charcoal/60'],
+                  [t('tasksMine'), mineCount, 'text-sage'],
+                ] as const
+              ).map(([label, n, tone]) => (
+                <div key={label} className="bg-paper py-3">
+                  <dd className={`font-serif text-2xl font-medium ${tone}`}>
+                    <AnimatedNumber value={n} />
+                  </dd>
+                  <dt className="text-[10px] tracking-[0.2em] text-charcoal/70 uppercase">{label}</dt>
+                </div>
+              ))}
+            </dl>
+          </div>
+
+          <div>
+            <h4 className="text-xs font-medium tracking-[0.15em] uppercase">{t('nextUp')}</h4>
+            {nextUp.length === 0 ? (
+              <p className="mt-4 text-sm text-charcoal/75">{tasks.length ? t('allTasksDone') : t('noTasksYet')}</p>
+            ) : (
+              <ul className="mt-2 divide-y divide-linen">
+                {nextUp.map((task) => {
+                  const overdue = isOverdue({ status: task.status ?? 'todo', dueDate: task.day }, today)
+                  const subDone = (task.subtasks ?? []).filter((s) => s.done).length
+                  const who = relIds(task.assignedTo).flatMap((id) => nameOf.get(id) ?? [])
+                  return (
+                    <li key={task.id}>
+                      <Link href={`/dashboard/tasks?task=${task.id}`} className="group flex min-h-12 items-center justify-between gap-3 py-2">
+                        <span className="min-w-0">
+                          <span className="block truncate font-serif text-lg group-hover:text-sage-dark">{task.title}</span>
+                          <span className="block truncate text-xs text-charcoal/70">
+                            {[
+                              optionLabel(tOpt, 'timelinePhase', task.timelinePhase),
+                              task.subtasks?.length ? `${subDone}/${task.subtasks.length}` : null,
+                              who.join(', ') || null,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </span>
+                        </span>
+                        <span className={`shrink-0 text-right text-xs ${overdue ? 'font-medium text-red-800' : 'text-charcoal/70'}`}>
+                          {task.day
+                            ? new Date(`${task.day}T12:00:00Z`).toLocaleDateString(INTL_LOCALE[locale], { day: 'numeric', month: 'short' })
+                            : t('noDueDate')}
+                          {overdue && <span className="block">{t('tasksOverdue')}</span>}
+                        </span>
+                      </Link>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </div>
+        </div>
       </Reveal>
 
       {/* Guests & timeline */}

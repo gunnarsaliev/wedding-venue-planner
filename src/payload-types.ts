@@ -70,6 +70,7 @@ export interface Config {
   collections: {
     weddings: Wedding;
     tasks: Task;
+    'task-comments': TaskComment;
     'budget-items': BudgetItem;
     locations: Location;
     vendors: Vendor;
@@ -102,6 +103,7 @@ export interface Config {
   collectionsSelect: {
     weddings: WeddingsSelect<false> | WeddingsSelect<true>;
     tasks: TasksSelect<false> | TasksSelect<true>;
+    'task-comments': TaskCommentsSelect<false> | TaskCommentsSelect<true>;
     'budget-items': BudgetItemsSelect<false> | BudgetItemsSelect<true>;
     locations: LocationsSelect<false> | LocationsSelect<true>;
     vendors: VendorsSelect<false> | VendorsSelect<true>;
@@ -267,21 +269,13 @@ export interface Task {
    */
   wedding: number | Wedding;
   title: string;
-  description?: {
-    root: {
-      type: string;
-      children: {
-        type: any;
-        version: number;
-        [k: string]: unknown;
-      }[];
-      direction: ('ltr' | 'rtl') | null;
-      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
-      indent: number;
-      version: number;
-    };
-    [k: string]: unknown;
-  } | null;
+  /**
+   * Notes, links and details for whoever does this.
+   */
+  description?: string | null;
+  status?: ('todo' | 'in_progress' | 'waiting' | 'done') | null;
+  priority?: ('urgent' | 'high' | 'medium' | 'low') | null;
+  dueDate?: string | null;
   category?:
     | (
         | 'Venue & Ceremony'
@@ -294,9 +288,6 @@ export interface Task {
       )
     | null;
   timelinePhase?: ('9-12 Months Out' | '6-8 Months Out' | '3-5 Months Out' | '1 Month Out' | 'Wedding Week') | null;
-  status?: ('todo' | 'in_progress' | 'waiting' | 'done') | null;
-  dueDate?: string | null;
-  completedAt?: string | null;
   subtasks?:
     | {
         label: string;
@@ -305,6 +296,7 @@ export interface Task {
       }[]
     | null;
   assignedTo?: (number | User)[] | null;
+  completedAt?: string | null;
   venue?: (number | null) | Location;
   budgetItem?: (number | null) | BudgetItem;
   updatedAt: string;
@@ -450,6 +442,29 @@ export interface BudgetItem {
   pledgedAmount?: number | null;
   receivedAmount?: number | null;
   notes?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "task-comments".
+ */
+export interface TaskComment {
+  id: number;
+  /**
+   * Copied from the task.
+   */
+  wedding: number | Wedding;
+  task: number | Task;
+  author: number | User;
+  body: string;
+  reactions?:
+    | {
+        emoji: string;
+        user: number | User;
+        id?: string | null;
+      }[]
+    | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -994,15 +1009,15 @@ export interface PayloadMcpApiKey {
      */
     addSeatingRule?: boolean | null;
     /**
-     * List checklist tasks with status, category, phase, due date and subtask progress. Use dueWithinDays to find what to tackle soon.
+     * List checklist tasks with status, category, phase, due date and subtask progress. Phases, in order: "9-12 Months Out" = Foundations (budget, venue, key bookings), "6-8 Months Out" = Bookings & guests, "3-5 Months Out" = The details (food, flowers, outfits, program), "1 Month Out" = Final touches, "Wedding Week". Their dates are fitted to the time left before the wedding, so the stored names are not literal months. Use dueWithinDays to find what to tackle soon.
      */
     listTasks?: boolean | null;
     /**
-     * Create a checklist task, optionally with subtasks, a due date and notes.
+     * Create a checklist task, optionally with a priority, subtasks, a due date and notes.
      */
     addTask?: boolean | null;
     /**
-     * Update a task found by ID or title: change status, due date, category or phase, rename it, add subtasks or tick subtasks off.
+     * Update a task found by ID or title: change status, priority, due date, category, phase or notes, rename it, add subtasks or tick subtasks off.
      */
     updateTask?: boolean | null;
     /**
@@ -1081,6 +1096,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'tasks';
         value: number | Task;
+      } | null)
+    | ({
+        relationTo: 'task-comments';
+        value: number | TaskComment;
       } | null)
     | ({
         relationTo: 'budget-items';
@@ -1247,11 +1266,11 @@ export interface TasksSelect<T extends boolean = true> {
   wedding?: T;
   title?: T;
   description?: T;
+  status?: T;
+  priority?: T;
+  dueDate?: T;
   category?: T;
   timelinePhase?: T;
-  status?: T;
-  dueDate?: T;
-  completedAt?: T;
   subtasks?:
     | T
     | {
@@ -1260,8 +1279,28 @@ export interface TasksSelect<T extends boolean = true> {
         id?: T;
       };
   assignedTo?: T;
+  completedAt?: T;
   venue?: T;
   budgetItem?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "task-comments_select".
+ */
+export interface TaskCommentsSelect<T extends boolean = true> {
+  wedding?: T;
+  task?: T;
+  author?: T;
+  body?: T;
+  reactions?:
+    | T
+    | {
+        emoji?: T;
+        user?: T;
+        id?: T;
+      };
   updatedAt?: T;
   createdAt?: T;
 }

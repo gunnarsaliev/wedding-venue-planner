@@ -56,7 +56,7 @@ export const Weddings: CollectionConfig = {
     beforeDelete: [
       async ({ id, req }) => {
         // Order matters: rules and reservations point at guests/gifts, guests point at tables
-        const children = ['eve-chats', 'team-invites', 'seating-rules', 'gift-reservations', 'gifts', 'guests', 'seating-tables', 'tasks', 'budget-items', 'vendors', 'wedding-timeline', 'locations'] as const
+        const children = ['eve-chats', 'team-invites', 'seating-rules', 'gift-reservations', 'gifts', 'guests', 'seating-tables', 'task-comments', 'tasks', 'budget-items', 'vendors', 'wedding-timeline', 'locations'] as const
         for (const collection of children) {
           await req.payload.delete({
             collection,

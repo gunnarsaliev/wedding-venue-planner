@@ -14,6 +14,7 @@ import {
   PAYMENT_STATUSES,
   RSVP_STATUSES,
   TASK_CATEGORIES,
+  TASK_PRIORITIES,
   TASK_STATUSES,
   TIMELINE_AUDIENCES,
   TIMELINE_PHASES,
@@ -48,6 +49,7 @@ export const listGuestsShape = {
 export const listTasksShape = {
   weddingId,
   status: z.enum(TASK_STATUSES).optional(),
+  priority: z.enum(TASK_PRIORITIES).optional(),
   category: z.enum(TASK_CATEGORIES).optional(),
   timelinePhase: z.enum(TIMELINE_PHASES).optional(),
   dueWithinDays: z.number().int().min(0).max(730).optional().describe('Only open tasks due within this many days (includes overdue)'),
@@ -184,6 +186,7 @@ export const addTaskShape = {
   category: z.enum(TASK_CATEGORIES).optional(),
   timelinePhase: z.enum(TIMELINE_PHASES).optional(),
   status: z.enum(TASK_STATUSES).default('todo'),
+  priority: z.enum(TASK_PRIORITIES).default('medium').describe('urgent, high, medium or low'),
   dueDate: isoDate.optional(),
   subtasks: z.array(z.string().trim().min(1).max(160)).max(20).optional(),
   notes: z.string().max(4000).optional().describe('Saved as the task description'),
@@ -201,6 +204,8 @@ export const updateTaskShape = {
   addSubtasks: z.array(z.string().trim().min(1).max(160)).max(20).optional(),
   completeSubtasks: z.array(z.string()).max(20).optional().describe('Subtask labels (or parts of them) to tick off'),
   rename: z.string().trim().min(2).max(160).optional(),
+  priority: z.enum(TASK_PRIORITIES).optional(),
+  notes: z.string().max(5000).optional().describe('Replaces the task notes (description)'),
 }
 
 /* ---------------- Budget ---------------- */

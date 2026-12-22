@@ -101,28 +101,6 @@ function defineTool<Shape extends z.ZodRawShape>(def: {
 
 const toISO = (d?: string) => (d ? new Date(d).toISOString() : undefined)
 
-/** Minimal Lexical document holding plain-text paragraphs. */
-function plainTextToLexical(text: string) {
-  return {
-    root: {
-      type: 'root',
-      format: '' as const,
-      indent: 0,
-      version: 1,
-      direction: 'ltr' as const,
-      children: text.split(/\n{2,}/).map((para) => ({
-        type: 'paragraph',
-        format: '' as const,
-        indent: 0,
-        version: 1,
-        direction: 'ltr' as const,
-        textFormat: 0,
-        children: [{ type: 'text', text: para, detail: 0, format: 0, mode: 'normal', style: '', version: 1 }],
-      })),
-    },
-  }
-}
-
 /** Finds exactly one document by ID or by partial title/name match. */
 async function findOne<T extends { id: number }>(
   ctx: Ctx,
@@ -397,11 +375,12 @@ export const weddingTools: MCPTool[] = [
   /* ---------- Tasks ---------- */
   defineTool({
     name: 'listTasks',
-    description: 'List checklist tasks with status, category, phase, due date and subtask progress. Use dueWithinDays to find what to tackle soon.',
+    description: 'List checklist tasks with status, category, phase, due date and subtask progress. Phases, in order: "9-12 Months Out" = Foundations (budget, venue, key bookings), "6-8 Months Out" = Bookings & guests, "3-5 Months Out" = The details (food, flowers, outfits, program), "1 Month Out" = Final touches, "Wedding Week". Their dates are fitted to the time left before the wedding, so the stored names are not literal months. Use dueWithinDays to find what to tackle soon.',
     shape: S.listTasksShape,
-    run: async ({ status, category, timelinePhase, dueWithinDays, search, limit }, ctx) => {
+    run: async ({ status, priority, category, timelinePhase, dueWithinDays, search, limit }, ctx) => {
       const and: Where[] = [ctx.inWedding]
       if (status) and.push({ status: { equals: status } })
+      if (priority) and.push({ priority: { equals: priority } })
       if (category) and.push({ category: { equals: category } })
       if (timelinePhase) and.push({ timelinePhase: { equals: timelinePhase } })
       if (search) and.push({ title: { like: search } })
@@ -414,7 +393,8 @@ export const weddingTools: MCPTool[] = [
       return {
         totalMatching: res.totalDocs,
         tasks: res.docs.map((t) => ({
-          id: t.id, title: t.title, status: t.status, category: t.category, phase: t.timelinePhase,
+          id: t.id, title: t.title, status: t.status, priority: t.priority, category: t.category, phase: t.timelinePhase,
+          notes: t.description || undefined,
           dueDate: t.dueDate?.slice(0, 10), overdue: Boolean(t.status !== 'done' && t.dueDate && t.dueDate < today),
           subtasks: (t.subtasks ?? []).map((s) => ({ label: s.label, done: Boolean(s.done) })),
         })),
@@ -424,9 +404,9 @@ export const weddingTools: MCPTool[] = [
 
   defineTool({
     name: 'addTask',
-    description: 'Create a checklist task, optionally with subtasks, a due date and notes.',
+    description: 'Create a checklist task, optionally with a priority, subtasks, a due date and notes.',
     shape: S.addTaskShape,
-    run: async ({ title, category, timelinePhase, status, dueDate, subtasks, notes, assignToMe }, ctx) => {
+    run: async ({ title, category, timelinePhase, status, priority, dueDate, subtasks, notes, assignToMe }, ctx) => {
       // Repeated chat messages shouldn't create duplicate open tasks
       const existing = await ctx.req.payload.find({
         collection: 'tasks',
@@ -441,10 +421,10 @@ export const weddingTools: MCPTool[] = [
       const doc = await ctx.req.payload.create({
         collection: 'tasks',
         data: {
-          wedding: ctx.weddingId, title, category, timelinePhase, status,
+          wedding: ctx.weddingId, title, category, timelinePhase, status, priority,
           dueDate: toISO(dueDate),
           subtasks: subtasks?.map((label) => ({ label, done: false })),
-          description: notes ? plainTextToLexical(notes) : undefined,
+          description: notes?.trim() || undefined,
           assignedTo: assignToMe ? [ctx.user.id] : undefined,
         },
         ...ctx.asUser,
@@ -455,9 +435,9 @@ export const weddingTools: MCPTool[] = [
 
   defineTool({
     name: 'updateTask',
-    description: 'Update a task found by ID or title: change status, due date, category or phase, rename it, add subtasks or tick subtasks off.',
+    description: 'Update a task found by ID or title: change status, priority, due date, category, phase or notes, rename it, add subtasks or tick subtasks off.',
     shape: S.updateTaskShape,
-    run: async ({ taskId, title, status, dueDate, category, timelinePhase, addSubtasks, completeSubtasks, rename }, ctx) => {
+    run: async ({ taskId, title, status, priority, notes, dueDate, category, timelinePhase, addSubtasks, completeSubtasks, rename }, ctx) => {
       const task = await findOne<{ id: number; subtasks?: { id?: string | null; label: string; done?: boolean | null }[] | null }>(
         ctx, 'tasks', 'title', taskId, title,
       )
@@ -473,6 +453,8 @@ export const weddingTools: MCPTool[] = [
         id: task.id,
         data: {
           ...(status && { status }),
+          ...(priority && { priority }),
+          ...(notes !== undefined && { description: notes.trim() }),
           ...(dueDate && { dueDate: toISO(dueDate) }),
           ...(category && { category }),
           ...(timelinePhase && { timelinePhase }),

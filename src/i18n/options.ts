@@ -8,6 +8,7 @@ export type OptionGroup =
   | 'taskCategory'
   | 'timelinePhase'
   | 'taskStatus'
+  | 'taskPriority'
   | 'expenseCategory'
   | 'paymentStatus'
   | 'fundingSource'

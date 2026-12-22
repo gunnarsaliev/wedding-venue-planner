@@ -9,6 +9,8 @@ export const ICONS = {
   heart: 'icon-[ph--heart-fill]',
   listChecks: 'icon-[ph--list-checks]',
   listBullets: 'icon-[ph--list-bullets]',
+  arrowsOut: 'icon-[ph--arrows-out-simple]',
+  arrowsIn: 'icon-[ph--arrows-in-simple]',
   calendarHeart: 'icon-[ph--calendar-heart]',
   calendarX: 'icon-[ph--calendar-x]',
   usersThree: 'icon-[ph--users-three]',
@@ -94,6 +96,17 @@ export const ICONS = {
   music: 'icon-[ph--music-notes]',
   scales: 'icon-[ph--scales]',
   champagne: 'icon-[ph--champagne]',
+  // Task manager
+  flag: 'icon-[ph--flag-fill]',
+  calendar: 'icon-[ph--calendar-blank]',
+  funnel: 'icon-[ph--funnel-simple]',
+  sort: 'icon-[ph--arrows-down-up]',
+  smiley: 'icon-[ph--smiley]',
+  dotsThree: 'icon-[ph--dots-three]',
+  copy: 'icon-[ph--copy]',
+  chatDots: 'icon-[ph--chat-circle-dots]',
+  hourglass: 'icon-[ph--hourglass-medium]',
+  circleDashed: 'icon-[ph--circle-dashed]',
 } as const
 
 export type IconName = keyof typeof ICONS

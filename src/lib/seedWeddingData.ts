@@ -82,14 +82,21 @@ const TIMELINE_TEMPLATE = [
 /* Seeders                                                             */
 /* ------------------------------------------------------------------ */
 
+/** The earliest template offset: a full-length (about a year) preparation. */
+const FULL_PLAN_DAYS = 330
+
+/**
+ * Due date for a template task. Offsets assume about a year of preparation;
+ * a shorter engagement squeezes them proportionally into the time left
+ * (keeping the order and spacing), never earlier than a week from today.
+ */
 function dueDateFor(weddingDate: string | null | undefined, daysBefore: number): string | undefined {
   if (!weddingDate) return undefined
-  const wedding = new Date(weddingDate)
-  const due = new Date(wedding.getTime() - daysBefore * 86_400_000)
-  const today = new Date()
-  // Past-due offsets for short engagements become "due in a week"
-  if (due < today) return new Date(today.getTime() + 7 * 86_400_000).toISOString()
-  return due.toISOString()
+  const wedding = new Date(weddingDate).getTime()
+  const daysLeft = Math.floor((wedding - Date.now()) / 86_400_000)
+  const available = Math.max(0, daysLeft - 7)
+  const scale = Math.min(1, available / FULL_PLAN_DAYS)
+  return new Date(wedding - Math.round(daysBefore * scale) * 86_400_000).toISOString()
 }
 
 type SeedArgs = {

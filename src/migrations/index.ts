@@ -11,6 +11,7 @@ import * as migration_20261209_165837_gift_list from './20261209_165837_gift_lis
 import * as migration_20261209_165900_team_invites from './20261209_165900_team_invites';
 import * as migration_20261209_165950_eve_chats from './20261209_165950_eve_chats';
 import * as migration_20261209_170000_seed_site_content from './20261209_170000_seed_site_content';
+import * as migration_20261221_083110_task_manager from './20261221_083110_task_manager';
 
 export const migrations = [
   {
@@ -71,11 +72,16 @@ export const migrations = [
   {
     up: migration_20261209_165950_eve_chats.up,
     down: migration_20261209_165950_eve_chats.down,
-    name: '20261209_165950_eve_chats'
+    name: '20261209_165950_eve_chats',
   },
   {
     up: migration_20261209_170000_seed_site_content.up,
     down: migration_20261209_170000_seed_site_content.down,
     name: '20261209_170000_seed_site_content',
+  },
+  {
+    up: migration_20261221_083110_task_manager.up,
+    down: migration_20261221_083110_task_manager.down,
+    name: '20261221_083110_task_manager',
   },
 ];

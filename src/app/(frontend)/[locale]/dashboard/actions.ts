@@ -10,7 +10,6 @@ import {
   FUNDING_SOURCES,
   FUNDING_STATUSES,
   PAYMENT_STATUSES,
-  TASK_STATUSES,
 } from '@/lib/constants'
 import { relIds } from '@/lib/relation'
 import { getCurrentUser, getPayloadClient } from '@/lib/session'
@@ -23,68 +22,6 @@ async function requireUser() {
   const user = await getCurrentUser()
   if (!user) throw new Error('Not signed in')
   return user
-}
-
-/** Update a task's status. Access control is enforced as the signed-in user. */
-export async function setTaskStatusAction(taskId: number, status: string): Promise<ActionResult> {
-  const t = await getTranslations('Actions')
-  const parsed = z.enum(TASK_STATUSES).safeParse(status)
-  if (!parsed.success) return { ok: false, error: t('unknownStatus') }
-  try {
-    const user = await requireUser()
-    const payload = await getPayloadClient()
-    await payload.update({
-      collection: 'tasks',
-      id: taskId,
-      data: { status: parsed.data },
-      user,
-      overrideAccess: false,
-    })
-    revalidatePath('/[locale]/dashboard', 'page')
-    return { ok: true }
-  } catch (error) {
-    console.error(error)
-    return { ok: false, error: t('taskFailed') }
-  }
-}
-
-export async function toggleSubtaskAction(
-  taskId: number,
-  subtaskId: string,
-  done: boolean,
-): Promise<ActionResult> {
-  const t = await getTranslations('Actions')
-  try {
-    const user = await requireUser()
-    const payload = await getPayloadClient()
-    const task = await payload.findByID({
-      collection: 'tasks',
-      id: taskId,
-      depth: 0,
-      user,
-      overrideAccess: false,
-    })
-    const subtasks = (task.subtasks ?? []).map((s) => (s.id === subtaskId ? { ...s, done } : s))
-    const allDone = subtasks.length > 0 && subtasks.every((s) => s.done)
-    await payload.update({
-      collection: 'tasks',
-      id: taskId,
-      data: {
-        subtasks,
-        // Nudge status along with the checklist
-        ...(allDone && task.status !== 'done' ? { status: 'done' as const } : {}),
-        ...(!allDone && task.status === 'done' ? { status: 'in_progress' as const } : {}),
-        ...(!allDone && task.status === 'todo' && done ? { status: 'in_progress' as const } : {}),
-      },
-      user,
-      overrideAccess: false,
-    })
-    revalidatePath('/[locale]/dashboard', 'page')
-    return { ok: true }
-  } catch (error) {
-    console.error(error)
-    return { ok: false, error: t('subtaskFailed') }
-  }
 }
 
 /** Put someone on a task, or take them off it. The Tasks collection rejects people from outside the wedding. */
@@ -106,6 +43,7 @@ export async function setTaskAssigneeAction(taskId: number, userId: number, assi
       ...asUser,
     })
     revalidatePath('/[locale]/dashboard', 'page')
+    revalidatePath('/[locale]/dashboard/tasks', 'page')
     revalidatePath('/[locale]/dashboard/team', 'page')
     return { ok: true }
   } catch (error) {

@@ -148,17 +148,23 @@
       "Logistics, Legal & Travel": "Logistics, Legal & Travel"
     },
     "timelinePhase": {
-      "9-12 Months Out": "9-12 Months Out",
-      "6-8 Months Out": "6-8 Months Out",
-      "3-5 Months Out": "3-5 Months Out",
-      "1 Month Out": "1 Month Out",
-      "Wedding Week": "Wedding Week"
+      "9-12 Months Out": "Foundations",
+      "6-8 Months Out": "Bookings & guests",
+      "3-5 Months Out": "The details",
+      "1 Month Out": "Final touches",
+      "Wedding Week": "Wedding week"
     },
     "taskStatus": {
       "todo": "To do",
       "in_progress": "In progress",
       "waiting": "Waiting",
       "done": "Done"
+    },
+    "taskPriority": {
+      "urgent": "Urgent",
+      "high": "High",
+      "medium": "Medium",
+      "low": "Low"
     },
     "expenseCategory": {
       "Venue, Catering & Rooms": "Venue, Catering & Rooms",
@@ -247,6 +253,15 @@
         "hint": "Florists & decor studios"
       }
     }
+  },
+  "Phases": {
+    "range": "{from} – {to}",
+    "state": {
+      "past": "Ended",
+      "now": "Happening now",
+      "future": "Coming up"
+    },
+    "datesOf": "Dates of {name}"
   },
   "Register": {
     "metaTitle": "Create your account",
@@ -565,33 +580,204 @@
     "timeline": "Timeline",
     "noTimeline": "No timeline items yet.",
     "vendorsOnly": "Vendors only",
-    "manageTeam": "Manage team"
+    "manageTeam": "Manage team",
+    "openChecklist": "Open checklist",
+    "tasksDoneOf": "· {done} of {total} done",
+    "tasksComplete": "Tasks complete",
+    "tasksOpen": "Open",
+    "tasksOverdue": "Overdue",
+    "tasksMine": "Mine",
+    "nextUp": "Next up",
+    "allTasksDone": "Every task is done. Enjoy it!",
+    "noTasksYet": "No tasks yet. Open the checklist to add the first one.",
+    "noDueDate": "No date"
   },
   "Tasks": {
+    "metaTitle": "Checklist",
+    "loading": "Loading the checklist…",
+    "back": "← Dashboard",
+    "heading": "Checklist",
+    "title": "Tasks",
+    "intro": "Everything to do before the big day, for this wedding only. Open a task to add notes, a checklist, people and comments.",
+    "introVendor": "The tasks assigned to you for this wedding. Tick off subtasks, update the status and leave comments for the couple.",
+    "daysToGo": "{count, plural, one {# day to go} other {# days to go}}",
     "readiness": "Overall readiness",
-    "doneOf": "· {done} of {total} tasks done",
+    "doneOf": "· {done} of {total} done",
     "complete": "Tasks complete",
-    "filterCategory": "Filter by category",
-    "allCategories": "All categories",
-    "filterPhase": "Filter by timeline phase",
-    "allPhases": "All phases",
-    "filterStatus": "Filter by status",
-    "anyStatus": "Any status",
-    "myTasks": "My Tasks",
-    "noMatch": "No tasks match these filters.",
-    "markDone": "Mark “{title}” as done",
-    "markNotDone": "Mark “{title}” as not done",
-    "due": " · due {date}",
-    "statusFor": "Status for {title}",
-    "status": "Status",
-    "noSubtasks": "No subtasks.",
-    "error": "Something went wrong",
-    "filterAssignee": "Filter by person",
+    "stats": {
+      "overdue": "Overdue",
+      "thisWeek": "Due this week",
+      "assignedToMe": "Assigned to me"
+    },
+    "search": "Search tasks, notes, people…",
+    "new": "New task",
+    "newIn": "New task in {group}",
+    "visibleCount": "{count} of {total}",
+    "filters": {
+      "title": "Filters",
+      "statuses": "Show statuses",
+      "me": "Me",
+      "reset": "Reset"
+    },
+    "sort": {
+      "title": "Title",
+      "due": "Due date",
+      "priority": "Priority",
+      "phase": "Timeline phase"
+    },
+    "group": {
+      "title": "Group by",
+      "phase": "By phase",
+      "status": "By status",
+      "none": "No groups",
+      "timeline": "Timeline"
+    },
+    "columns": {
+      "task": "Task"
+    },
+    "fields": {
+      "title": "Title",
+      "notes": "Notes",
+      "status": "Status",
+      "priority": "Priority",
+      "dueDate": "Due",
+      "people": "People",
+      "category": "Category",
+      "phase": "Timeline phase"
+    },
+    "noPhase": "No phase yet",
+    "groupDone": "{done}/{total} done",
     "anyone": "Anyone",
     "unassigned": "Unassigned",
-    "assignedTo": "Assigned to",
-    "assignedToNames": "Assigned to {names}",
-    "assignLabel": "Who does “{title}”"
+    "none": "—",
+    "noPeople": "Invite people on the Team page to share tasks.",
+    "formerAssignees": "{count, plural, one {# person no longer on this wedding} other {# people no longer on this wedding}}",
+    "overdue": "Overdue",
+    "overdueSince": "Overdue since {date}",
+    "markDone": "Mark “{title}” as done",
+    "markNotDone": "Mark “{title}” as not done",
+    "statusFor": "Status for {title}",
+    "delete": "Delete task",
+    "deleteConfirm": "Delete “{title}” and its comments? This can’t be undone.",
+    "empty": {
+      "title": "No tasks yet",
+      "body": "Add the first thing to do, or ask Eve to plan the checklist with you.",
+      "filteredTitle": "Nothing matches",
+      "filteredBody": "Try another search, or reset the filters to see every open task."
+    },
+    "dialog": {
+      "eyebrow": "Task #{id}",
+      "newTitle": "New task",
+      "untitled": "Untitled task",
+      "close": "Close",
+      "titlePlaceholder": "What needs doing?",
+      "notesPlaceholder": "Add notes, links or details…",
+      "commentsAfterCreate": "Comments open once the task is created.",
+      "cancel": "Cancel",
+      "create": "Create task",
+      "creating": "Creating…"
+    },
+    "subtasks": {
+      "title": "Subtasks",
+      "progress": "{done}/{total}",
+      "placeholder": "Add a subtask",
+      "rename": "Subtask",
+      "remove": "Remove “{title}”",
+      "none": "No subtasks."
+    },
+    "comments": {
+      "title": "Comments",
+      "count": "{count, plural, one {# comment} other {# comments}}",
+      "loading": "Loading comments",
+      "empty": "No comments yet. Ask a question or leave an update.",
+      "placeholder": "Write a comment…",
+      "send": "Send",
+      "react": "Add a reaction",
+      "reactedBy": "{emoji} by {names}",
+      "actions": "Comment actions",
+      "copyText": "Copy text",
+      "copyLink": "Copy link",
+      "copied": "Copied.",
+      "linkCopied": "Link copied.",
+      "delete": "Delete comment",
+      "unknown": "Someone",
+      "today": "Today, {time}",
+      "yesterday": "Yesterday, {time}",
+      "errors": {
+        "load": "Couldn’t load the comments.",
+        "add": "Couldn’t post the comment.",
+        "delete": "Couldn’t delete the comment.",
+        "react": "Couldn’t save the reaction.",
+        "empty": "Write something first.",
+        "copy": "Couldn’t copy to the clipboard."
+      }
+    },
+    "errors": {
+      "signedOut": "Please sign in again.",
+      "noAccess": "You don’t have access to this wedding.",
+      "noPermission": "You don’t have permission to do that.",
+      "notFound": "This task no longer exists.",
+      "invalid": "Something in the request wasn’t valid.",
+      "title": "Give the task a title.",
+      "outsider": "Tasks can only be assigned to people on this wedding.",
+      "create": "Couldn’t create the task.",
+      "save": "Couldn’t save the change.",
+      "delete": "Couldn’t delete the task."
+    },
+    "timeline": {
+      "today": "Today",
+      "noDate": "No due date",
+      "weddingDay": "Wedding day",
+      "duration": "{days, plural, one {# day} other {# days}}",
+      "expand": "Expand timeline",
+      "collapse": "Show columns"
+    }
+  },
+  "Progress": {
+    "metaTitle": "Checklist progress",
+    "back": "← Dashboard",
+    "heading": "Progress",
+    "intro": "How the checklist is moving, day by day: what got done, what was added and what people talked about.",
+    "daysToGo": "{count, plural, one {# day to go} other {# days to go}}",
+    "nav": {
+      "label": "Checklist views",
+      "checklist": "Checklist",
+      "progress": "Progress"
+    },
+    "summary": "Summary",
+    "readiness": "Readiness",
+    "doneOf": "{done} of {total} done",
+    "stats": {
+      "doneThisWeek": "Done in the last 7 days",
+      "addedThisWeek": "Added in the last 7 days",
+      "stillOpen": "Still open"
+    },
+    "overdueCount": "{count, plural, one {# overdue} other {# overdue}}",
+    "logTitle": "Progress log",
+    "nextUp": "Next up",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "due": "due {date}",
+    "wasDue": "was due {date}",
+    "noDate": "no due date",
+    "completed": "<task></task> done",
+    "added": "Added <task></task>",
+    "discussed": "{count, plural, one {# comment} other {# comments}} on <task></task>",
+    "moreDone": "{count, plural, one {# more done} other {# more done}}",
+    "moreAdded": "{count, plural, one {# more added} other {# more added}}",
+    "moreDiscussed": "{count, plural, one {# more task discussed} other {# more tasks discussed}}",
+    "phasesEyebrow": "By phase",
+    "phasesTitle": "Schedule by phase",
+    "noPhase": "No phase yet",
+    "emptyTitle": "Nothing to show yet",
+    "emptyBody": "Add tasks to the checklist and their progress will appear here.",
+    "phase": "Phase",
+    "phaseStatus": {
+      "planned": "Not started",
+      "active": "Under way",
+      "done": "Complete",
+      "late": "Behind"
+    }
   },
   "TimelineEditor": {
     "edit": "Edit timeline →",
@@ -759,9 +945,6 @@
     "itemAdded": "Added {time} {title}",
     "itemSaveFailed": "Couldn’t save this item. Please try again.",
     "itemRemoveFailed": "Couldn’t remove this item.",
-    "unknownStatus": "Unknown status",
-    "taskFailed": "Couldn’t update the task.",
-    "subtaskFailed": "Couldn’t update the subtask.",
     "enterNumber": "Enter a number",
     "nonNegative": "Must be 0 or more",
     "shortTitle": "Add a short title",

@@ -10,7 +10,7 @@ const TABS: { href: string; label: 'overview' | 'guests' | 'seating' | 'checklis
   { href: '/dashboard', label: 'overview', icon: '◇', match: (p: string) => p === '/dashboard' },
   { href: '/dashboard/guests', label: 'guests', icon: '♡', match: (p: string) => p.startsWith('/dashboard/guests') },
   { href: '/dashboard/seating', label: 'seating', icon: '◯', match: (p: string) => p.startsWith('/dashboard/seating') },
-  { href: '/dashboard#tasks-heading', label: 'checklist', icon: '✓', match: () => false },
+  { href: '/dashboard/tasks', label: 'checklist', icon: '✓', match: (p: string) => p.startsWith('/dashboard/tasks') },
 ]
 
 /** Thumb-reach navigation for phones; hidden from `lg` up where the header and Eve panel take over. */

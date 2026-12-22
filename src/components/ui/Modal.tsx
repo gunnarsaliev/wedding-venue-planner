@@ -19,6 +19,7 @@ export function Modal({
   title,
   description,
   size = 'md',
+  bare = false,
   children,
 }: {
   open: boolean
@@ -26,6 +27,8 @@ export function Modal({
   title: React.ReactNode
   description?: React.ReactNode
   size?: 'md' | 'lg' | 'xl'
+  /** The children bring their own header, close button and scrolling; the title is kept for screen readers. */
+  bare?: boolean
   children: React.ReactNode
 }) {
   const t = useTranslations('Common')
@@ -103,6 +106,11 @@ export function Modal({
             animate={{ opacity: 1, y: 0, scale: 1, transition: { duration: 0.4, ease: EASE_OUT } }}
             exit={{ opacity: 0, y: 20, scale: 0.98, transition: { duration: 0.2 } }}
           >
+            {bare ? (
+              <h2 id={titleId} className="sr-only">
+                {title}
+              </h2>
+            ) : (
             <div className="flex items-start justify-between gap-4 border-b border-linen px-6 py-5 sm:px-7">
               <div className="min-w-0">
                 <h2 id={titleId} className="font-serif text-3xl leading-tight font-medium">
@@ -119,7 +127,8 @@ export function Modal({
                 ×
               </button>
             </div>
-            <div className="overflow-y-auto px-6 py-6 sm:px-7">{children}</div>
+            )}
+            {bare ? children : <div className="overflow-y-auto px-6 py-6 sm:px-7">{children}</div>}
           </motion.div>
         </div>
       )}
