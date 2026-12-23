@@ -14,6 +14,7 @@ import { AppShell, type AppShellData } from '@/components/nav/AppShell'
 import { LanguageSwitcher } from '@/components/nav/LanguageSwitcher'
 import { MobileTabBar } from '@/components/nav/MobileTabBar'
 import { SiteFooter } from '@/components/nav/SiteFooter'
+import { ServiceWorker } from '@/components/pwa/ServiceWorker'
 import { SITE_NAME, siteUrl } from '@/lib/seo'
 import { Link, loginHref } from '@/i18n/navigation'
 import { routing } from '@/i18n/routing'
@@ -65,6 +66,7 @@ export async function generateMetadata({ params }: Omit<Props, 'children'>): Pro
   return {
     metadataBase: new URL(siteUrl()),
     applicationName: SITE_NAME,
+    appleWebApp: { capable: true, title: SITE_NAME, statusBarStyle: 'default' },
     title: { default: t('titleDefault'), template: t('titleTemplate') },
     description: t('description'),
     // Let Google and Bing quote as much as they need in snippets and AI answers
@@ -104,6 +106,7 @@ export default async function LocaleLayout({ children, params }: Props) {
       style={user ? ({ '--eve-offset': eveOpen ? EVE_WIDTH_OPEN : EVE_WIDTH_CLOSED } as React.CSSProperties) : undefined}
     >
       <body className="min-h-screen bg-ivory text-charcoal">
+        <ServiceWorker />
         <NextIntlClientProvider>
           <MotionProvider>
             <AppShell
