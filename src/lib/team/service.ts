@@ -70,10 +70,16 @@ const openInvite = (weddingId: number, inviteId: number): Where => ({
 })
 
 /** A fresh link for an open invite; the previous link stops working. Null when there is no such invite. */
-export async function renewInvite(payload: Payload, weddingId: number, inviteId: number): Promise<string | null> {
+/** A fresh link for an open invite: its token plus who it's for, or null when it's gone. */
+export async function renewInvite(
+  payload: Payload,
+  weddingId: number,
+  inviteId: number,
+): Promise<{ token: string; name: string; email: string; role: InviteRole } | null> {
   const { token, ...secret } = newToken()
   const { docs } = await payload.update({ collection: 'team-invites', where: openInvite(weddingId, inviteId), data: secret, overrideAccess: true })
-  return docs.length ? token : null
+  const invite = docs[0]
+  return invite ? { token, name: invite.name, email: invite.email, role: invite.role } : null
 }
 
 export async function cancelInvite(payload: Payload, weddingId: number, inviteId: number): Promise<boolean> {

@@ -10,7 +10,9 @@ import { revalidatePath, updateTag } from 'next/cache'
 import { z } from 'zod'
 
 import { canManageTeam } from '@/access/workspaceAccess'
+import type { Locale } from '@/i18n/locales'
 import { getPathname } from '@/i18n/navigation'
+import { sendInviteEmail } from '@/lib/email/inviteEmail'
 import { cacheTags } from '@/lib/cache/tags'
 import { getCurrentUser, getPayloadClient } from '@/lib/session'
 import { TEAM_PAGE_ROLES } from '@/lib/team/logic'
@@ -53,7 +55,10 @@ const inviteInput = z.object({
   role: z.enum(TEAM_PAGE_ROLES),
 })
 
-export async function inviteAction(input: { weddingId: number } & z.input<typeof inviteInput>): Promise<Result<{ path: string }>> {
+/** What the link dialog needs: the join path, and whether it was also emailed. */
+type InviteLink = { path: string; email: string; emailed: boolean }
+
+export async function inviteAction(input: { weddingId: number } & z.input<typeof inviteInput>): Promise<Result<InviteLink>> {
   const weddingId = id.parse(input.weddingId)
   const t = await getTranslations('Team')
   const parsed = inviteInput.safeParse({ ...input, email: input.email.trim() })
@@ -62,18 +67,38 @@ export async function inviteAction(input: { weddingId: number } & z.input<typeof
     const { payload, user, wedding } = await context(weddingId)
     const people = await loadPeople(payload, wedding)
     if (people.some((p) => p.email.toLowerCase() === parsed.data.email)) throw new ActionError(t('errors.alreadyMember'))
-    return { path: await joinPath(await createInvite(payload, { weddingId, invitedBy: user.id, ...parsed.data })) }
+    const path = await joinPath(await createInvite(payload, { weddingId, invitedBy: user.id, ...parsed.data }))
+    const emailed = await sendInviteEmail(payload, {
+      to: parsed.data.email,
+      name: parsed.data.name,
+      role: parsed.data.role,
+      weddingTitle: wedding.title,
+      inviterName: user.name || user.email,
+      path,
+      locale: (await getLocale()) as Locale,
+    })
+    return { path, email: parsed.data.email, emailed }
   })
 }
 
-export async function renewInviteAction(input: { weddingId: number; inviteId: number }): Promise<Result<{ path: string }>> {
+export async function renewInviteAction(input: { weddingId: number; inviteId: number }): Promise<Result<InviteLink>> {
   const weddingId = id.parse(input.weddingId)
   const inviteId = id.parse(input.inviteId)
   return run(async () => {
-    const { payload } = await context(weddingId)
-    const token = await renewInvite(payload, weddingId, inviteId)
-    if (!token) throw new ActionError((await getTranslations('Team'))('errors.inviteGone'))
-    return { path: await joinPath(token) }
+    const { payload, user, wedding } = await context(weddingId)
+    const invite = await renewInvite(payload, weddingId, inviteId)
+    if (!invite) throw new ActionError((await getTranslations('Team'))('errors.inviteGone'))
+    const path = await joinPath(invite.token)
+    const emailed = await sendInviteEmail(payload, {
+      to: invite.email,
+      name: invite.name,
+      role: invite.role,
+      weddingTitle: wedding.title,
+      inviterName: user.name || user.email,
+      path,
+      locale: (await getLocale()) as Locale,
+    })
+    return { path, email: invite.email, emailed }
   })
 }
 

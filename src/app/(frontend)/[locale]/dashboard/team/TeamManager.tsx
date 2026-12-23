@@ -16,7 +16,7 @@ import { cancelInviteAction, inviteAction, removeMemberAction, renewInviteAction
 
 export type TeamTask = { id: number; title: string; done: boolean; dueDate: string | null; assignedTo: number[] }
 
-type Dialog = { type: 'invite' } | { type: 'link'; name: string; path: string } | { type: 'tasks'; personId: number } | null
+type Dialog = { type: 'invite' } | { type: 'link'; name: string; path: string; email: string; emailed: boolean } | { type: 'tasks'; personId: number } | null
 
 const PREVIEW_TASKS = 4
 const smallBtn =
@@ -176,7 +176,7 @@ export function TeamManager({
                     type="button"
                     disabled={pending}
                     aria-label={t('newLinkFor', { name: i.name })}
-                    onClick={() => run(() => renewInviteAction({ weddingId, inviteId: i.id }), ({ path }) => open({ type: 'link', name: i.name, path }))}
+                    onClick={() => run(() => renewInviteAction({ weddingId, inviteId: i.id }), ({ path, email, emailed }) => open({ type: 'link', name: i.name, path, email, emailed }))}
                     className={smallBtn}
                   >
                     {t('newLink')}
@@ -208,6 +208,13 @@ export function TeamManager({
       >
         {dialog?.type === 'link' ? (
           <>
+            <p
+              role="status"
+              className={`mb-4 flex items-start gap-2 border px-3 py-2 text-sm ${dialog.emailed ? 'border-sage/40 bg-sage-soft/40 text-charcoal' : 'border-linen bg-ivory text-charcoal/80'}`}
+            >
+              <Icon name={dialog.emailed ? 'envelope' : 'info'} className={`mt-0.5 shrink-0 ${dialog.emailed ? 'text-sage' : 'text-charcoal/60'}`} />
+              {dialog.emailed ? t('emailSent', { email: dialog.email }) : t('emailNotSent', { email: dialog.email })}
+            </p>
             <CopyLink path={dialog.path} />
             <p className="mt-3 text-sm text-charcoal/75">{t('linkOnce')}</p>
             <div className="mt-6 flex flex-wrap gap-3">
@@ -220,7 +227,7 @@ export function TeamManager({
         ) : (
           <InviteForm
             pending={pending}
-            onSubmit={(values) => run(() => inviteAction({ weddingId, ...values }), ({ path }) => open({ type: 'link', name: values.name, path }))}
+            onSubmit={(values) => run(() => inviteAction({ weddingId, ...values }), ({ path, email, emailed }) => open({ type: 'link', name: values.name, path, email, emailed }))}
           />
         )}
         {errorNote}

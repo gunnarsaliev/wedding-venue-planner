@@ -731,7 +731,10 @@
       "duration": "{days, plural, one {# day} other {# days}}",
       "expand": "Expand timeline",
       "collapse": "Show columns"
-    }
+    },
+    "deleteShort": "Delete",
+    "keep": "Keep",
+    "deleteNamed": "Delete “{title}”"
   },
   "Progress": {
     "metaTitle": "Checklist progress",
@@ -1569,7 +1572,9 @@
       "alreadyMember": "This person is already on the team.",
       "inviteGone": "This invite was already used or cancelled.",
       "cannotRemove": "This person can’t be removed from the team."
-    }
+    },
+    "emailSent": "We emailed the invite to {email}. You can also copy the link below.",
+    "emailNotSent": "The invite email couldn’t be sent to {email}, so copy the link and send it yourself."
   },
   "Join": {
     "metaTitle": "Join the team",
@@ -1622,5 +1627,14 @@
       "accessTooBroad": "This is a vendor invitation, but your account isn’t a vendor account and would see more than intended. Ask to be invited as a coordinator, or with another email address.",
       "hasAccount": "There’s already an account with this email. Reload the page to sign in."
     }
+  },
+  "InviteEmail": {
+    "subject": "{inviter} invited you to plan {wedding}",
+    "heading": "You’re invited to the team",
+    "greeting": "Hi {name},",
+    "body": "{inviter} invited you to join the planning team for {wedding} as {role}. Accept the invitation to see the checklist, timeline and everything you’re helping with.",
+    "cta": "Accept invitation",
+    "expires": "This link works once and expires in {days} days.",
+    "ignore": "If you weren’t expecting it, you can ignore this email."
   }
 }
