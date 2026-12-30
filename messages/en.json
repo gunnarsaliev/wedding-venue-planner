@@ -26,6 +26,10 @@
     "askEve": "Ask Eve",
     "seating": "Seating"
   },
+  "Finance": {
+    "metaTitle": "Financial Overview",
+    "vendorBlocked": "The budget isn’t available to vendor accounts."
+  },
   "Sidebar": {
     "label": "Workspace",
     "open": "Open sidebar",
@@ -37,6 +41,7 @@
     "seating": "Seating",
     "gifts": "Gifts",
     "more": "More",
+    "finance": "Financial Overview",
     "checklist": "Checklist",
     "team": "Team",
     "admin": "Admin",
@@ -46,10 +51,6 @@
     "recents": "Recents",
     "noChats": "No chats yet",
     "showMore": "Show more",
-    "showLess": "Show less",
-    "weddings": "Weddings",
-    "noWeddings": "No weddings yet",
-    "newWedding": "New client wedding",
     "account": "Account menu",
     "signOut": "Sign out",
     "upgrade": "Upgrade",
@@ -505,18 +506,9 @@
   },
   "Dashboard": {
     "metaTitle": "Dashboard",
-    "agency": "Agency",
-    "clientPortfolio": "{agency} · Client Portfolio",
-    "yourClientWeddings": "Your client weddings",
     "newClientWedding": "+ New Client Wedding",
     "noClientWeddings": "No client weddings yet. Onboard your first couple to get started.",
     "notAdded": "You haven’t been added to a wedding yet.",
-    "inDays": "in {count, plural, one {# day} other {# days}}",
-    "married": "married 💍",
-    "dateTbc": "date TBC",
-    "readiness": "{title} readiness",
-    "ready": "{pct}% ready · {done}/{total} tasks",
-    "onboardingPending": "Onboarding pending",
     "commandCenter": "Workspace Command Center",
     "guestsApprox": "~{count} guests",
     "addDateCity": "Add your date and city in onboarding",

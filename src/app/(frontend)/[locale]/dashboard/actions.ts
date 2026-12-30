@@ -170,6 +170,7 @@ export async function logBudgetEntryAction(
       })
     }
     revalidatePath('/[locale]/dashboard', 'page')
+    revalidatePath('/[locale]/dashboard/finance', 'page')
 
     if (entry.entryType === 'fund') {
       // Celebrate new money: more received, or (if nothing received yet) more pledged
@@ -212,6 +213,7 @@ export async function deleteBudgetEntryAction(
     })
     if (res.docs.length === 0) return { ok: false, error: t('entryNotFound') }
     revalidatePath('/[locale]/dashboard', 'page')
+    revalidatePath('/[locale]/dashboard/finance', 'page')
     return { ok: true }
   } catch (error) {
     console.error(error)
@@ -249,6 +251,7 @@ export async function settleBudgetEntryAction(
         ...asUser,
       })
       revalidatePath('/[locale]/dashboard', 'page')
+      revalidatePath('/[locale]/dashboard/finance', 'page')
       return {
         ok: true,
         celebrate: {
@@ -268,6 +271,7 @@ export async function settleBudgetEntryAction(
       ...asUser,
     })
     revalidatePath('/[locale]/dashboard', 'page')
+    revalidatePath('/[locale]/dashboard/finance', 'page')
     return { ok: true }
   } catch (error) {
     console.error(error)

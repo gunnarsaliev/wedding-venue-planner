@@ -26,6 +26,10 @@
     "askEve": "Попитай Ева",
     "seating": "Маси"
   },
+  "Finance": {
+    "metaTitle": "Финансов преглед",
+    "vendorBlocked": "Бюджетът не е достъпен за акаунти на доставчици."
+  },
   "Sidebar": {
     "label": "Работно пространство",
     "open": "Отвори страничното меню",
@@ -37,6 +41,7 @@
     "seating": "Маси",
     "gifts": "Подаръци",
     "more": "Още",
+    "finance": "Финансов преглед",
     "checklist": "Задачи",
     "team": "Екип",
     "admin": "Админ",
@@ -46,10 +51,6 @@
     "recents": "Скорошни",
     "noChats": "Все още няма разговори",
     "showMore": "Покажи още",
-    "showLess": "Покажи по-малко",
-    "weddings": "Сватби",
-    "noWeddings": "Все още няма сватби",
-    "newWedding": "Нова клиентска сватба",
     "account": "Меню на профила",
     "signOut": "Изход",
     "upgrade": "Надгради",
@@ -505,18 +506,9 @@
   },
   "Dashboard": {
     "metaTitle": "Табло",
-    "agency": "Агенция",
-    "clientPortfolio": "{agency} · Клиентско портфолио",
-    "yourClientWeddings": "Вашите клиентски сватби",
     "newClientWedding": "+ Нова клиентска сватба",
     "noClientWeddings": "Все още няма клиентски сватби. Добавете първата двойка, за да започнете.",
     "notAdded": "Все още не сте добавени към сватба.",
-    "inDays": "след {count, plural, one {# ден} other {# дни}}",
-    "married": "женени 💍",
-    "dateTbc": "датата предстои",
-    "readiness": "Готовност на {title}",
-    "ready": "{pct}% готовност · {done}/{total} задачи",
-    "onboardingPending": "Настройката предстои",
     "commandCenter": "Команден център",
     "guestsApprox": "~{count} гости",
     "addDateCity": "Добавете дата и град в настройката",

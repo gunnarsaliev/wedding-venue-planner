@@ -58,19 +58,3 @@ export function WorkspaceSkeleton() {
     </LoadingRegion>
   )
 }
-
-/** Portfolio cards for agency planners. */
-export function PortfolioCardsSkeleton({ count = 3 }: { count?: number }) {
-  return (
-    <div aria-hidden="true" className="-mx-4 mt-6 flex gap-4 overflow-hidden px-4 pt-1 pb-3 sm:mx-0 sm:px-0">
-      {Array.from({ length: count }, (_, i) => (
-        <div key={i} className="w-[78vw] max-w-64 shrink-0 border border-linen bg-paper p-5 sm:w-64">
-          <Skeleton className="h-6 w-40" />
-          <Skeleton className="mt-2 h-3 w-28" />
-          <Skeleton className="mt-5 h-1 w-full" />
-          <Skeleton className="mt-2 h-3 w-24" />
-        </div>
-      ))}
-    </div>
-  )
-}

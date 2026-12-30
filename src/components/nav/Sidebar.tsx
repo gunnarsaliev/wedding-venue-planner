@@ -5,7 +5,7 @@ import NextLink from 'next/link'
 import { useTranslations } from 'next-intl'
 import { useEffect, useRef, useState } from 'react'
 
-import { logoutAction, selectWeddingAction } from '@/app/(frontend)/[locale]/actions'
+import { logoutAction } from '@/app/(frontend)/[locale]/actions'
 import { Icon, type IconName } from '@/components/ui/Icon'
 import { Link, usePathname } from '@/i18n/navigation'
 import type { ChatSummary } from '@/lib/chat/service'
@@ -21,7 +21,7 @@ export type SidebarData = {
   activeWeddingId: number | null
 }
 
-type NavKey = 'dashboard' | 'guests' | 'seating' | 'gifts' | 'checklist' | 'team' | 'admin' | 'blog' | 'faq' | 'contact'
+type NavKey = 'dashboard' | 'guests' | 'seating' | 'gifts' | 'checklist' | 'finance' | 'team' | 'admin' | 'blog' | 'faq' | 'contact'
 type NavItem = { href: string; key: NavKey; icon: IconName; /** Outside the localized site (Payload admin) */ external?: boolean }
 
 const MAIN: NavItem[] = [
@@ -30,6 +30,7 @@ const MAIN: NavItem[] = [
   { href: '/dashboard/seating', key: 'seating', icon: 'chair' },
   { href: '/dashboard/gifts', key: 'gifts', icon: 'gift' },
   { href: '/dashboard/tasks', key: 'checklist', icon: 'listChecks' },
+  { href: '/dashboard/finance', key: 'finance', icon: 'coins' },
 ]
 const MORE: NavItem[] = [
   { href: '/dashboard/team', key: 'team', icon: 'usersThree' },
@@ -38,7 +39,6 @@ const MORE: NavItem[] = [
   { href: '/faq', key: 'faq', icon: 'question' },
   { href: '/contact', key: 'contact', icon: 'envelope' },
 ]
-const WEDDINGS_SHOWN = 6
 
 const row = 'flex min-h-9 w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors max-lg:min-h-11'
 const tone = (active: boolean) => (active ? 'bg-linen/70 text-charcoal' : 'text-charcoal/85 hover:bg-linen/45 hover:text-charcoal')
@@ -71,15 +71,10 @@ export function Sidebar({
 }) {
   const t = useTranslations('Sidebar')
   const pathname = usePathname() // without the /bg prefix
+  // Vendors have no access to the budget
+  const main = MAIN.filter((item) => item.key !== 'finance' || data.user.role !== 'vendor')
   const more = MORE.filter((item) => item.key !== 'team' || data.user.role !== 'vendor')
   const [showMore, setShowMore] = useState(() => more.some((item) => isActive(item, pathname)))
-  const [allWeddings, setAllWeddings] = useState(false)
-  const isAgency = data.user.role === 'agency_planner' || data.user.role === 'super_admin'
-
-  // The active wedding is always listed, even when the list is cut short
-  const active = data.weddings.find((w) => w.id === data.activeWeddingId)
-  const first = data.weddings.slice(0, WEDDINGS_SHOWN)
-  const weddings = allWeddings ? data.weddings : active && !first.includes(active) ? [active, ...first.slice(0, -1)] : first
 
   const newChat = (
     <Link
@@ -131,7 +126,7 @@ export function Sidebar({
           <button type="button" onClick={onSearch} aria-label={t('search')} title={t('search')} className={`${row} justify-center px-0 ${tone(false)}`}>
             <Icon name="search" className="text-lg" />
           </button>
-          <ul>{[...MAIN, ...more].map(navLink)}</ul>
+          <ul>{[...main, ...more].map(navLink)}</ul>
         </nav>
         <UserMenu user={data.user} collapsed onNavigate={onNavigate} onUpgrade={onUpgrade} />
       </div>
@@ -156,7 +151,7 @@ export function Sidebar({
         <nav aria-label={t('label')} className="pt-2">
           {newChat}
           <ul>
-            {MAIN.map(navLink)}
+            {main.map(navLink)}
             <li>
               <button type="button" aria-expanded={showMore} onClick={() => setShowMore((v) => !v)} className={`${row} ${tone(false)}`}>
                 <Icon name="dots" className="text-lg" />
@@ -199,41 +194,6 @@ export function Sidebar({
           )}
         </section>
 
-        <section aria-labelledby="sidebar-weddings" className="mt-6">
-          <div className="flex items-center justify-between">
-            <h2 id="sidebar-weddings" className={heading}>
-              {t('weddings')}
-            </h2>
-            {isAgency && (
-              <Link href="/onboarding?newClient=true" onClick={onNavigate} aria-label={t('newWedding')} title={t('newWedding')} className={`${iconBtn} -my-1.5 text-base`}>
-                <Icon name="plus" />
-              </Link>
-            )}
-          </div>
-          {weddings.length === 0 ? (
-            <p className={`${quiet} mt-1`}>{t('noWeddings')}</p>
-          ) : (
-            <ul className="mt-1">
-              {weddings.map((w) => (
-                <li key={w.id}>
-                  <form action={selectWeddingAction} onSubmit={onNavigate}>
-                    <input type="hidden" name="weddingId" value={w.id} />
-                    <input type="hidden" name="returnTo" value={pathname} />
-                    <button type="submit" title={w.title} aria-current={w.id === data.activeWeddingId ? 'true' : undefined} className={`${row} ${tone(false)} ${w.id === data.activeWeddingId ? 'font-medium' : ''}`}>
-                      <Icon name="heart" className={w.id === data.activeWeddingId ? 'text-gold' : 'text-charcoal/25'} />
-                      <span className="truncate">{w.title}</span>
-                    </button>
-                  </form>
-                </li>
-              ))}
-            </ul>
-          )}
-          {data.weddings.length > WEDDINGS_SHOWN && (
-            <button type="button" aria-expanded={allWeddings} onClick={() => setAllWeddings((v) => !v)} className={`${row} text-charcoal/60 hover:text-charcoal`}>
-              {t(allWeddings ? 'showLess' : 'showMore')}
-            </button>
-          )}
-        </section>
       </div>
 
       <div className="border-t border-linen/70 p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">

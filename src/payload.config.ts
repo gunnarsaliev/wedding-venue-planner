@@ -32,6 +32,7 @@ import { Pages } from './collections/Pages'
 import { Posts } from './collections/Posts'
 import { Categories } from './collections/Categories'
 import { weddingTools } from './mcp/weddingTools'
+import { importExport } from './plugins/importExport'
 import { DEFAULT_LOCALE, LOCALE_LABELS, LOCALES } from './i18n/locales'
 
 const filename = fileURLToPath(import.meta.url)
@@ -84,6 +85,7 @@ export default buildConfig({
     },
     components: {
       beforeLogin: ['@/components/admin/WeddingLoginHeader#WeddingLoginHeader'],
+      beforeDashboard: ['@/components/admin/ExportAllButton#ExportAllButton'],
     },
   },
   collections: [Weddings, Tasks, TaskComments, BudgetItems, Locations, Vendors, Guests, SeatingTables, SeatingRules, Gifts, GiftReservations, WeddingTimeline, Posts, Categories, Pages, Faqs, ContactMessages, Users, TeamInvites, EveChats, Media],
@@ -117,6 +119,7 @@ export default buildConfig({
   }),
   sharp,
   plugins: [
+    importExport,
     /**
      * MCP server at /api/mcp.
      *  - Eve (in-app assistant) authenticates with the signed-in user's session and

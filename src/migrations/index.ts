@@ -12,6 +12,7 @@ import * as migration_20261209_165900_team_invites from './20261209_165900_team_
 import * as migration_20261209_165950_eve_chats from './20261209_165950_eve_chats';
 import * as migration_20261209_170000_seed_site_content from './20261209_170000_seed_site_content';
 import * as migration_20261221_083110_task_manager from './20261221_083110_task_manager';
+import * as migration_20261230_121851_import_export from './20261230_121851_import_export';
 
 export const migrations = [
   {
@@ -83,5 +84,10 @@ export const migrations = [
     up: migration_20261221_083110_task_manager.up,
     down: migration_20261221_083110_task_manager.down,
     name: '20261221_083110_task_manager',
+  },
+  {
+    up: migration_20261230_121851_import_export.up,
+    down: migration_20261230_121851_import_export.down,
+    name: '20261230_121851_import_export'
   },
 ];
