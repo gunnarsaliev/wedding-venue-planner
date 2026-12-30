@@ -21,12 +21,13 @@ export type SidebarData = {
   activeWeddingId: number | null
 }
 
-type NavKey = 'dashboard' | 'guests' | 'seating' | 'gifts' | 'checklist' | 'finance' | 'team' | 'admin' | 'blog' | 'faq' | 'contact'
+type NavKey = 'dashboard' | 'guests' | 'seating' | 'gifts' | 'checklist' | 'finance' | 'vendors' | 'team' | 'admin' | 'blog' | 'faq' | 'contact'
 type NavItem = { href: string; key: NavKey; icon: IconName; /** Outside the localized site (Payload admin) */ external?: boolean }
 
 const MAIN: NavItem[] = [
   { href: '/dashboard', key: 'dashboard', icon: 'squaresFour' },
   { href: '/dashboard/guests', key: 'guests', icon: 'users' },
+  { href: '/dashboard/vendors', key: 'vendors', icon: 'briefcase' },
   { href: '/dashboard/seating', key: 'seating', icon: 'chair' },
   { href: '/dashboard/gifts', key: 'gifts', icon: 'gift' },
   { href: '/dashboard/tasks', key: 'checklist', icon: 'listChecks' },
@@ -71,8 +72,8 @@ export function Sidebar({
 }) {
   const t = useTranslations('Sidebar')
   const pathname = usePathname() // without the /bg prefix
-  // Vendors have no access to the budget
-  const main = MAIN.filter((item) => item.key !== 'finance' || data.user.role !== 'vendor')
+  // Vendor accounts have no access to the budget
+  const main = MAIN.filter((item) => (item.key !== 'finance' && item.key !== 'vendors') || data.user.role !== 'vendor')
   const more = MORE.filter((item) => item.key !== 'team' || data.user.role !== 'vendor')
   const [showMore, setShowMore] = useState(() => more.some((item) => isActive(item, pathname)))
 

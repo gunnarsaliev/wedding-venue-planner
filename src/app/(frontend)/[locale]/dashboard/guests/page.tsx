@@ -2,12 +2,10 @@ import type { Metadata } from 'next'
 import { getLocale, getTranslations } from 'next-intl/server'
 import { redirect } from 'next/navigation'
 
-import { Reveal } from '@/components/motion'
-import { CopyLink } from '@/components/ui/CopyLink'
-import { Icon } from '@/components/ui/Icon'
-import { cardCls, eyebrowCls } from '@/components/ui/styles'
+import { PageShell } from '@/components/ui/Hero'
+import { cardCls } from '@/components/ui/styles'
 import type { Locale } from '@/i18n/locales'
-import { getPathname, Link, loginHref, redirect as localeRedirect } from '@/i18n/navigation'
+import { Link, loginHref, redirect as localeRedirect } from '@/i18n/navigation'
 import { getCurrentUser, getPayloadClient, resolveActiveWedding } from '@/lib/session'
 
 import { GuestManager, type GuestRow } from './GuestManager'
@@ -71,44 +69,13 @@ export default async function GuestsPage() {
   }))
 
   return (
-    <div className="mx-auto max-w-6xl px-4 pt-6 sm:px-6 sm:pt-10">
-      {back}
-      <Reveal immediate className="mt-2 flex flex-wrap items-end justify-between gap-4 border-b border-linen pb-6">
-        <div>
-          <p className={eyebrowCls}>{wedding.title}</p>
-          <h1 className="mt-1 font-serif text-4xl font-medium sm:text-5xl">{t('heading')}</h1>
-        </div>
-        <div className="w-full sm:max-w-sm">
-          <div className="mb-3 flex flex-wrap gap-2">
-            <Link
-              href="/dashboard/seating"
-              className="group inline-flex min-h-10 items-center gap-2 border border-linen bg-white px-3 text-[11px] tracking-[0.15em] uppercase transition-colors hover:border-gold/60"
-            >
-              <Icon name="tableRound" className="text-gold" />
-              {t('seatingLink')}
-              <Icon name="arrowRight" className="transition-transform group-hover:translate-x-0.5" />
-            </Link>
-            <Link
-              href="/dashboard/gifts"
-              className="group inline-flex min-h-10 items-center gap-2 border border-linen bg-white px-3 text-[11px] tracking-[0.15em] uppercase transition-colors hover:border-gold/60"
-            >
-              <Icon name="heart" className="text-gold" />
-              {t('giftsLink')}
-              <Icon name="arrowRight" className="transition-transform group-hover:translate-x-0.5" />
-            </Link>
-          </div>
-          <p className="mb-1.5 text-xs text-charcoal/75">{t('publicLinkHint')}</p>
-          <CopyLink path={getPathname({ href: `/rsvp/${wedding.slug}`, locale })} />
-        </div>
-      </Reveal>
-
+    <PageShell person={{ name: user.name, city: wedding.city }} title={t('heading')} subtitle={t('summary', { yes: rows.filter((g) => g.rsvpStatus === 'Attending').length, waiting: rows.filter((g) => g.rsvpStatus === 'Pending').length })}>
       <GuestManager
         weddingId={wedding.id}
         weddingSlug={wedding.slug}
-        estimatedGuests={wedding.estimatedGuests ?? null}
         guests={rows}
         venues={venues.docs.map((v) => ({ id: v.id, name: v.name }))}
       />
-    </div>
+    </PageShell>
   )
 }

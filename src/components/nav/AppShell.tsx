@@ -102,7 +102,7 @@ function SidebarFrame({ data, open, onToggle }: { data: AppShellData; open: bool
       </aside>
 
       {/* Phones and tablets: slim bar, sidebar slides in */}
-      <header className="sticky top-0 z-30 flex h-[calc(3.5rem+env(safe-area-inset-top))] items-center justify-between border-b border-linen bg-ivory/90 px-2 pt-[env(safe-area-inset-top)] backdrop-blur-md lg:hidden">
+      <header className="sticky top-0 z-30 flex h-[calc(3.5rem+env(safe-area-inset-top))] items-center justify-between bg-wine px-2 pt-[env(safe-area-inset-top)] text-white lg:hidden">
         <button type="button" onClick={() => setDrawer(true)} aria-expanded={drawer} aria-label={t('open')} className="flex size-11 items-center justify-center text-xl">
           <Icon name="menu" />
         </button>

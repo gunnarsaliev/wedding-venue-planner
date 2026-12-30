@@ -8,6 +8,8 @@ import { Suspense } from 'react'
 import { AnimatedNumber, ProgressBar, Reveal, Stagger, StaggerItem } from '@/components/motion'
 import { CopyLink } from '@/components/ui/CopyLink'
 import { WorkspaceSkeleton } from '@/components/ui/Skeleton'
+import { PageShell } from '@/components/ui/Hero'
+import { RepliesCard } from '@/components/ui/RepliesCard'
 import { btnPrimary, btnSecondary, cardCls, eyebrowCls } from '@/components/ui/styles'
 import { INTL_LOCALE, type Locale } from '@/i18n/locales'
 import { getPathname, Link, loginHref, redirect as localeRedirect } from '@/i18n/navigation'
@@ -115,14 +117,14 @@ export default async function DashboardPage() {
   if (user.role === 'couple' && (!active || !active.onboardingCompleted)) localeRedirect({ href: '/onboarding', locale })
 
   return (
-    <div className="mx-auto max-w-6xl px-4 pt-6 sm:px-6 sm:pt-10">
+    <>
       {active ? (
         // The page shell renders first; the workspace streams in
         <Suspense key={active.id} fallback={<WorkspaceSkeleton />}>
           <Workspace payload={payload} user={user} wedding={active} />
         </Suspense>
       ) : (
-        <div className={`${cardCls} px-6 py-10 text-center text-charcoal/75`}>
+        <div className={`${cardCls} mx-4 my-10 px-6 py-10 text-center text-charcoal/75 sm:mx-auto sm:max-w-3xl`}>
           <p>{t(isAgency ? 'noClientWeddings' : 'notAdded')}</p>
           {isAgency && (
             <Link href="/onboarding?newClient=true" className={`${btnPrimary} mt-6`}>
@@ -131,7 +133,7 @@ export default async function DashboardPage() {
           )}
         </div>
       )}
-    </div>
+    </>
   )
 }
 
@@ -166,30 +168,33 @@ async function Workspace({ payload, user, wedding }: { payload: Payload; user: U
     }, {})
 
   return (
-    <>
-      <Reveal as="header" immediate className="flex flex-wrap items-end justify-between gap-6 border-b border-linen pb-8">
-        <div>
-          <p className={eyebrowCls}>{t('commandCenter')}</p>
-          <h2 className="mt-2 font-serif text-4xl leading-tight font-medium text-balance sm:text-5xl">{wedding.title}</h2>
-          <p className="mt-2 text-sm text-charcoal/75">
-            {[
-              wedding.weddingDate && new Date(wedding.weddingDate).toLocaleDateString(INTL_LOCALE[locale], { day: 'numeric', month: 'long', year: 'numeric' }),
-              wedding.city,
-              wedding.estimatedGuests ? t('guestsApprox', { count: wedding.estimatedGuests }) : null,
-            ]
-              .filter(Boolean)
-              .join(' · ') || t('addDateCity')}
-          </p>
-        </div>
-        {days !== null && (
-          <div className="sm:text-right">
-            <p className="font-serif text-5xl leading-none font-medium text-gold sm:text-6xl">
+    <PageShell
+      person={{ name: user.name, city: wedding.city }}
+      title={wedding.title}
+      subtitle={
+        [
+          wedding.weddingDate && new Date(wedding.weddingDate).toLocaleDateString(INTL_LOCALE[locale], { day: 'numeric', month: 'long', year: 'numeric' }),
+          wedding.estimatedGuests ? t('guestsApprox', { count: wedding.estimatedGuests }) : null,
+        ]
+          .filter(Boolean)
+          .join(' · ') || t('addDateCity')
+      }
+      actions={
+        days !== null && (
+          <p className="sm:text-right">
+            <span className="block font-display text-5xl leading-none text-amber sm:text-6xl">
               <AnimatedNumber value={Math.max(days, 0)} />
-            </p>
-            <p className="text-[11px] tracking-[0.3em] text-sage uppercase">{days >= 0 ? t('daysToGo') : t('daysCongrats')}</p>
-          </div>
-        )}
-      </Reveal>
+            </span>
+            <span className="text-sm text-white/80">{days >= 0 ? t('daysToGo') : t('daysCongrats')}</span>
+          </p>
+        )
+      }
+    >
+      {canSeeBudget && (
+        <Link href="/dashboard/guests" className="block">
+          <RepliesCard yes={guestStats.attending} waiting={guestStats.pending} declined={guestStats.declined} total={guests.length} />
+        </Link>
+      )}
 
       {!wedding.onboardingCompleted && (
         <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border border-gold/40 bg-gold/5 px-6 py-4">
@@ -422,7 +427,7 @@ async function Workspace({ payload, user, wedding }: { payload: Payload; user: U
           />
         </StaggerItem>
       </Stagger>
-    </>
+    </PageShell>
   )
 }
 

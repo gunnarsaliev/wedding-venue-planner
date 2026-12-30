@@ -174,7 +174,7 @@ export function TaskDialog({
   const done = local.status === 'done'
 
   return (
-    <Modal open={open} onClose={onClose} size="xl" bare title={creating ? t('dialog.newTitle') : local.title || t('dialog.untitled')}>
+    <Modal open={open} onClose={onClose} size="xl" bare fullScreenOnPhones title={creating ? t('dialog.newTitle') : local.title || t('dialog.untitled')}>
       {/* Header */}
       <div className="flex min-h-14 shrink-0 items-center justify-between gap-2 border-b border-linen pr-3 pl-6 sm:pl-7">
         <p className="min-w-0 truncate text-[11px] font-medium tracking-[0.25em] text-sage uppercase">
@@ -193,8 +193,10 @@ export function TaskDialog({
       </div>
 
       {/* Two columns */}
-      <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto md:grid-cols-8">
-        <div className="flex flex-col gap-6 px-6 py-6 sm:px-7 md:col-span-5">
+      <div className="grid min-h-0 flex-1 grid-cols-1 content-start overflow-y-auto md:grid-cols-8 md:content-stretch">
+        {/* On phones the two columns interleave: title, then the options, then the rest */}
+        <div className="contents md:col-span-5 md:flex md:flex-col md:gap-6 md:px-7 md:py-6">
+          <div className="order-1 px-6 py-6 sm:px-7 md:p-0">
           <TitleAndNotes
             key={local.id}
             task={local}
@@ -205,6 +207,8 @@ export function TaskDialog({
             onToggleDone={() => save({ status: done ? 'todo' : 'done' }, { status: done ? 'todo' : 'done' })}
             onSave={save}
           />
+          </div>
+          <div className="order-3 flex flex-col gap-6 px-6 py-6 sm:px-7 md:p-0">
           <TaskSubtasks subtasks={local.subtasks} readOnly={!permissions.canManage} busy={isSaving('subtasks')} onChange={(subtasks) => save({ subtasks }, { subtasks })} />
           {creating ? (
             <p className="border-t border-linen pt-4 text-xs text-charcoal/70">{t('dialog.commentsAfterCreate')}</p>
@@ -216,6 +220,7 @@ export function TaskDialog({
               people={people}
             />
           )}
+          </div>
         </div>
 
         <Properties task={local} plan={plan} people={people} permissions={permissions} isSaving={isSaving} onSave={save} />
@@ -348,7 +353,7 @@ function TitleAndNotes({
 /* ------------------------------------------------------------------ */
 
 const selectCls =
-  'mt-1.5 block min-h-11 w-full border border-charcoal/20 bg-white px-3 text-sm transition focus:border-sage focus:ring-3 focus:ring-sage/20 focus:outline-none disabled:bg-linen/50 disabled:text-charcoal/60'
+  'mt-1.5 block min-h-11 w-full rounded-xl border border-charcoal/20 bg-white px-3 text-sm transition focus:border-sage focus:ring-3 focus:ring-sage/20 focus:outline-none disabled:bg-linen/50 disabled:text-charcoal/60'
 
 function Properties({
   task,
@@ -377,7 +382,7 @@ function Properties({
   const formerCount = task.assignedTo.filter((id) => !memberIds.has(id)).length
 
   return (
-    <div className="space-y-5 border-t border-linen bg-ivory/70 px-6 py-6 sm:px-7 md:col-span-3 md:border-t-0 md:border-l">
+    <div className="order-2 space-y-5 border-y border-linen bg-ivory/70 px-6 py-6 sm:px-7 md:col-span-3 md:border-y-0 md:border-l">
       <label className="block">
         <span className={fieldLabelCls}>{t('fields.status')}</span>
         <span className={`relative mt-1.5 flex items-center ${pulse('status')}`}>
@@ -451,7 +456,7 @@ function Properties({
                     const next = on ? task.assignedTo.filter((id) => id !== p.id) : [...task.assignedTo, p.id]
                     onSave({ assignedTo: next }, { assignedTo: next })
                   }}
-                  className={`inline-flex min-h-9 items-center gap-1.5 border px-3 text-sm transition ${
+                  className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-sm transition ${
                     on ? 'border-sage bg-sage text-ivory' : 'border-charcoal/20 bg-white hover:border-gold/60'
                   }`}
                 >

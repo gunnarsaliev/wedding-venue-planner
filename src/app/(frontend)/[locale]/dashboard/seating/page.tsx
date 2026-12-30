@@ -2,8 +2,8 @@ import type { Metadata } from 'next'
 import { getLocale, getTranslations } from 'next-intl/server'
 import { redirect } from 'next/navigation'
 
-import { Reveal } from '@/components/motion'
-import { cardCls, eyebrowCls } from '@/components/ui/styles'
+import { PageShell } from '@/components/ui/Hero'
+import { cardCls } from '@/components/ui/styles'
 import type { Locale } from '@/i18n/locales'
 import { Link, loginHref, redirect as localeRedirect } from '@/i18n/navigation'
 import { loadSeating } from '@/lib/seating/service'
@@ -42,13 +42,8 @@ export default async function SeatingPage() {
   const data = await loadSeating(payload, wedding.id, { user, overrideAccess: false })
 
   return (
-    <div className="mx-auto max-w-[96rem] px-4 pt-6 sm:px-6 sm:pt-10">
-      {back}
-      <Reveal immediate className="mt-2 border-b border-linen pb-5">
-        <p className={eyebrowCls}>{wedding.title}</p>
-        <h1 className="mt-1 font-serif text-4xl font-medium sm:text-5xl">{t('heading')}</h1>
-      </Reveal>
+    <PageShell person={{ name: user.name, city: wedding.city }} title={t('heading')} subtitle={wedding.title} wide>
       <SeatingPlanner weddingId={wedding.id} initialTables={data.tables} initialGuests={data.guests} initialRules={data.rules} />
-    </div>
+    </PageShell>
   )
 }

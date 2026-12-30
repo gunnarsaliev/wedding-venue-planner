@@ -2,10 +2,9 @@ import type { Metadata } from 'next'
 import { getLocale, getTranslations } from 'next-intl/server'
 import { redirect } from 'next/navigation'
 
-import { Reveal } from '@/components/motion'
-import { eyebrowCls } from '@/components/ui/styles'
+import { PageShell } from '@/components/ui/Hero'
 import { INTL_LOCALE, type Locale } from '@/i18n/locales'
-import { Link, loginHref, redirect as localeRedirect } from '@/i18n/navigation'
+import { loginHref, redirect as localeRedirect } from '@/i18n/navigation'
 import { daysUntil } from '@/lib/overview'
 import { getCurrentUser, getPayloadClient, resolveActiveWedding } from '@/lib/session'
 import { loadPeople } from '@/lib/team/service'
@@ -38,28 +37,23 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const [tasks, people] = await Promise.all([loadWeddingTasks(payload, user, wedding.id), loadPeople(payload, wedding)])
   const days = daysUntil(wedding.weddingDate)
   const isVendor = user.role === 'vendor'
+  const date = wedding.weddingDate && new Date(wedding.weddingDate).toLocaleDateString(INTL_LOCALE[locale], { day: 'numeric', month: 'long', year: 'numeric' })
 
   return (
-    <div className="mx-auto max-w-6xl px-4 pt-6 pb-16 sm:px-6 sm:pt-10">
-      <Link href="/dashboard" className="inline-flex min-h-11 items-center gap-1.5 text-xs font-medium tracking-[0.15em] text-sage uppercase hover:text-gold">
-        {t('back')}
-      </Link>
-      <Reveal immediate className="mt-2 flex flex-wrap items-end justify-between gap-4 border-b border-linen pb-6">
-        <div>
-          <p className={eyebrowCls}>{wedding.title}</p>
-          <h1 className="mt-1 font-serif text-4xl font-medium sm:text-5xl">{t('heading')}</h1>
-          <p className="mt-2 max-w-2xl text-charcoal/75">{isVendor ? t('introVendor') : t('intro')}</p>
-        </div>
-        <div className="flex flex-col items-start gap-3 sm:items-end">
-          {wedding.weddingDate && (
-            <p className="text-sm text-charcoal/75 sm:text-right">
-              {new Date(wedding.weddingDate).toLocaleDateString(INTL_LOCALE[locale], { day: 'numeric', month: 'long', year: 'numeric' })}
-              {days !== null && days >= 0 && <span className="block font-serif text-2xl text-gold">{t('daysToGo', { count: days })}</span>}
-            </p>
-          )}
-          <TasksNav current="checklist" />
-        </div>
-      </Reveal>
+    <PageShell
+      person={{ name: user.name, city: wedding.city }}
+      title={t('heading')}
+      subtitle={
+        <>
+          {/* Phones: date · guests · city. Desktop: date · countdown. */}
+          <span className="lg:hidden">{[date, wedding.estimatedGuests ? t('guestCount', { count: wedding.estimatedGuests }) : null, wedding.city].filter(Boolean).join(' · ')}</span>
+          <span className="hidden lg:inline">{[date, days !== null && days >= 0 ? t('daysToGo', { count: days }) : null].filter(Boolean).join(' · ')}</span>
+        </>
+      }
+    >
+      <div className="hidden justify-center lg:flex">
+        <TasksNav current="checklist" />
+      </div>
 
       <TaskBoard
         key={wedding.id}
@@ -72,6 +66,6 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
         permissions={{ canAssign: !isVendor, canManage: !isVendor }}
         initialTaskId={parseId(params.task)}
       />
-    </div>
+    </PageShell>
   )
 }

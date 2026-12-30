@@ -5,14 +5,18 @@ import { useActionState, useDeferredValue, useEffect, useMemo, useOptimistic, us
 import { useFormStatus } from 'react-dom'
 import { useLocale, useTranslations } from 'next-intl'
 
-import { AnimatedNumber, EASE_OUT } from '@/components/motion'
+import { EASE_OUT } from '@/components/motion'
+import { celebrate } from '@/components/motion/Celebration'
+import { Icon, type IconName } from '@/components/ui/Icon'
 import { Modal } from '@/components/ui/Modal'
+import { RepliesCard } from '@/components/ui/RepliesCard'
 import { btnPrimary, btnSecondary, inputCls, labelCls } from '@/components/ui/styles'
-import { getPathname } from '@/i18n/navigation'
+import { getPathname, Link } from '@/i18n/navigation'
 import { optionLabel, type OptionGroup } from '@/i18n/options'
 import { GUEST_SIDES, GUEST_TYPES, RSVP_STATUSES } from '@/lib/constants'
 
 import { deleteGuestAction, saveGuestAction, setGuestRsvpAction, type FormState } from '../manageActions'
+import { MenuHeading, MenuOption, Popover } from '../tasks/task-ui'
 
 export type GuestRow = {
   id: number
@@ -34,12 +38,6 @@ export type GuestRow = {
 type Venue = { id: number; name: string }
 type Rsvp = (typeof RSVP_STATUSES)[number]
 
-const RSVP_STYLE: Record<string, string> = {
-  Attending: 'border-sage bg-sage text-ivory',
-  Pending: 'border-gold/70 bg-gold-light/20 text-charcoal',
-  Declined: 'border-charcoal/30 bg-linen text-charcoal/80',
-}
-
 const SORTS = {
   name: { label: 'sortName', fn: (a: GuestRow, b: GuestRow) => a.fullName.localeCompare(b.fullName) },
   rsvp: { label: 'sortRsvp', fn: (a: GuestRow, b: GuestRow) => RSVP_STATUSES.indexOf(a.rsvpStatus as Rsvp) - RSVP_STATUSES.indexOf(b.rsvpStatus as Rsvp) || a.fullName.localeCompare(b.fullName) },
@@ -51,28 +49,39 @@ const SORTS = {
   group: { label: 'sortGroup', fn: (a: GuestRow, b: GuestRow) => (a.groupOrFamily ?? '~').localeCompare(b.groupOrFamily ?? '~') || a.fullName.localeCompare(b.fullName) },
 } as const
 
-export function GuestManager({
-  weddingId,
-  weddingSlug,
-  estimatedGuests,
-  guests,
-  venues,
-}: {
-  weddingId: number
-  weddingSlug: string
-  estimatedGuests: number | null
-  guests: GuestRow[]
-  venues: Venue[]
-}) {
+/** The quick filters. Family and friends are read from the free-text group, in either language. */
+const FILTERS = {
+  all: () => true,
+  bride: (g: GuestRow) => g.side === "Bride's Side",
+  groom: (g: GuestRow) => g.side === "Groom's Side",
+  family: (g: GuestRow) => /family|relative|семейств|фамил|роднин/i.test(g.groupOrFamily ?? ''),
+  friends: (g: GuestRow) => /friend|приятел/i.test(g.groupOrFamily ?? ''),
+} satisfies Record<string, (g: GuestRow) => boolean>
+
+const RSVP_DOT: Record<string, string> = { Attending: 'bg-lime', Pending: 'bg-amber', Declined: 'bg-berry' }
+const AVATAR_TONES = ['bg-[#f3e3d3]', 'bg-[#e4edd2]', 'bg-[#f4dbea]', 'bg-[#e2e6f2]', 'bg-[#f8eec4]']
+
+const menuItem = 'flex min-h-10 w-full items-center gap-2.5 rounded-lg px-2 text-left text-sm transition hover:bg-mist focus-visible:bg-mist focus-visible:outline-none disabled:opacity-50'
+
+function Avatar({ guest, className = 'size-12 text-sm' }: { guest: GuestRow; className?: string }) {
+  const initials = guest.fullName.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()
+  return (
+    <span aria-hidden="true" className={`flex shrink-0 items-center justify-center rounded-full font-semibold text-charcoal/70 ${AVATAR_TONES[guest.id % AVATAR_TONES.length]} ${className}`}>
+      {initials}
+    </span>
+  )
+}
+
+export function GuestManager({ weddingId, weddingSlug, guests, venues }: { weddingId: number; weddingSlug: string; guests: GuestRow[]; venues: Venue[] }) {
   const t = useTranslations('Guests')
   const tOpt = useTranslations('Options')
   const locale = useLocale()
   const [query, setQuery] = useState('')
   const search = useDeferredValue(query.trim().toLowerCase())
+  const [filter, setFilter] = useState<keyof typeof FILTERS>('all')
   const [rsvp, setRsvp] = useState<Rsvp | ''>('')
-  const [side, setSide] = useState('')
   const [sort, setSort] = useState<keyof typeof SORTS>('name')
-  const [editing, setEditing] = useState<GuestRow | 'new' | null>(null)
+  const [open, setOpen] = useState<{ id: number; editing: boolean } | 'new' | null>(null)
   const [toast, setToast] = useState<{ id: number; text: string; tone: 'ok' | 'error' } | null>(null)
   const [, startTransition] = useTransition()
 
@@ -80,6 +89,9 @@ export function GuestManager({
   const [list, patch] = useOptimistic(guests, (state, p: Patch) =>
     p.type === 'delete' ? state.filter((g) => g.id !== p.id) : state.map((g) => (g.id === p.id ? { ...g, rsvpStatus: p.rsvpStatus } : g)),
   )
+  // Looked up by id, so the open guest follows edits and RSVP changes
+  const current = open && open !== 'new' ? (list.find((g) => g.id === open.id) ?? null) : null
+  const editing = open === 'new' || Boolean(open && open.editing)
 
   // Toasts disappear on their own
   useEffect(() => {
@@ -89,11 +101,10 @@ export function GuestManager({
   }, [toast])
   const notify = (text: string, tone: 'ok' | 'error' = 'ok') => setToast((prev) => ({ id: (prev?.id ?? 0) + 1, text, tone }))
 
-  const copyInviteLink = async (g: GuestRow) => {
-    if (!g.slug) return
+  const copyLink = async (path: string, done: string) => {
     try {
-      await navigator.clipboard.writeText(`${window.location.origin}${getPathname({ href: `/rsvp/${weddingSlug}/${g.slug}`, locale })}`)
-      notify(t('copied', { name: g.fullName }))
+      await navigator.clipboard.writeText(`${window.location.origin}${getPathname({ href: path, locale })}`)
+      notify(done)
     } catch {
       notify(t('copyFailed'), 'error')
     }
@@ -114,12 +125,12 @@ export function GuestManager({
       list
         .filter(
           (g) =>
+            FILTERS[filter](g) &&
             (!rsvp || g.rsvpStatus === rsvp) &&
-            (!side || g.side === side) &&
             (!search || [g.fullName, g.email, g.groupOrFamily, g.tableNumber, g.dietaryRestrictions].some((v) => v?.toLowerCase().includes(search))),
         )
         .sort(SORTS[sort].fn),
-    [list, rsvp, side, search, sort],
+    [list, filter, rsvp, search, sort],
   )
 
   const changeRsvp = (g: GuestRow, rsvpStatus: string) =>
@@ -127,11 +138,12 @@ export function GuestManager({
       patch({ type: 'rsvp', id: g.id, rsvpStatus })
       const res = await setGuestRsvpAction(weddingId, g.id, rsvpStatus)
       if (!res.ok) notify(res.error, 'error')
+      else if (rsvpStatus === 'Attending' && g.rsvpStatus !== 'Attending') celebrate({ guest: g.fullName })
     })
 
   const remove = (g: GuestRow) =>
     startTransition(async () => {
-      setEditing(null)
+      setOpen(null)
       patch({ type: 'delete', id: g.id })
       const res = await deleteGuestAction(weddingId, g.id)
       notify(res.ok ? t('removed', { name: g.fullName }) : res.error, res.ok ? 'ok' : 'error')
@@ -141,108 +153,118 @@ export function GuestManager({
     const cols: (keyof GuestRow)[] = ['fullName', 'side', 'groupOrFamily', 'guestType', 'rsvpStatus', 'tableNumber', 'dietaryRestrictions', 'needsAccommodation', 'email', 'phone', 'songRequest']
     const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
     const csv = [cols.join(','), ...filtered.map((g) => cols.map((c) => esc(g[c])).join(','))].join('\n')
-    const url = URL.createObjectURL(new Blob([`﻿${csv}`], { type: 'text/csv;charset=utf-8' }))
+    const url = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' }))
     const a = Object.assign(document.createElement('a'), { href: url, download: `${weddingSlug}-guests.csv` })
     a.click()
     URL.revokeObjectURL(url)
   }
 
-  const chip = (value: Rsvp | '', label: string, n: number, tone: string) => (
-    <button
-      key={label}
-      type="button"
-      aria-pressed={rsvp === value}
-      onClick={() => setRsvp(value)}
-      className={`relative min-h-11 border px-4 py-2 text-left transition ${rsvp === value ? 'border-charcoal bg-charcoal text-ivory' : 'border-linen bg-paper hover:border-charcoal/40'}`}
-    >
-      <span className={`block font-serif text-2xl leading-none font-medium ${rsvp === value ? '' : tone}`}>
-        <AnimatedNumber value={n} />
-      </span>
-      <span className="mt-1 block text-[11px] tracking-[0.15em] uppercase">{label}</span>
-    </button>
-  )
+  const menu = (close: () => void) => {
+    const run = (action: () => void) => () => {
+      close()
+      action()
+    }
+    return (
+      <>
+        <button type="button" className={menuItem} onClick={run(() => setOpen('new'))}>
+          <Icon name="userPlus" />
+          {t('addGuest')}
+        </button>
+        <button type="button" className={menuItem} onClick={run(() => copyLink(`/rsvp/${weddingSlug}`, t('publicCopied')))}>
+          <Icon name="link" />
+          {t('copyRsvpLink')}
+        </button>
+        <button type="button" className={menuItem} disabled={filtered.length === 0} onClick={run(exportCsv)}>
+          <Icon name="fileText" />
+          {t('exportCsv')}
+        </button>
+        <Link href="/dashboard/seating" className={menuItem}>
+          <Icon name="chair" />
+          {t('seatingLink')}
+        </Link>
+        <Link href="/dashboard/gifts" className={menuItem}>
+          <Icon name="gift" />
+          {t('giftsLink')}
+        </Link>
+        <MenuHeading>{t('rsvp')}</MenuHeading>
+        {(['', ...RSVP_STATUSES] as const).map((value) => (
+          <MenuOption key={value} multi={false} selected={rsvp === value} onClick={run(() => setRsvp(value))}>
+            {value ? t(`status.${value}`) : t('all')}
+          </MenuOption>
+        ))}
+        <MenuHeading>{t('sortLabel')}</MenuHeading>
+        {(Object.keys(SORTS) as (keyof typeof SORTS)[]).map((key) => (
+          <MenuOption key={key} multi={false} selected={sort === key} onClick={run(() => setSort(key))}>
+            {t(SORTS[key].label)}
+          </MenuOption>
+        ))}
+        <p className="px-2 pt-3 pb-1 text-xs text-charcoal/65">{t('needs', { dietary: counts.dietary, accommodation: counts.accommodation })}</p>
+      </>
+    )
+  }
 
   return (
-    <>
-      {/* Summary + RSVP filters (tap a number to filter) */}
-      <div className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {chip('', estimatedGuests ? t('ofInvited', { count: estimatedGuests }) : t('allGuests'), counts.total, 'text-charcoal')}
-        {chip('Attending', optionLabel(tOpt, 'rsvpStatus', 'Attending'), counts.Attending, 'text-sage')}
-        {chip('Pending', optionLabel(tOpt, 'rsvpStatus', 'Pending'), counts.Pending, 'text-gold')}
-        {chip('Declined', optionLabel(tOpt, 'rsvpStatus', 'Declined'), counts.Declined, 'text-charcoal/75')}
-      </div>
-      <p className="mt-3 text-sm text-charcoal/75">
-        {t('needs', { dietary: counts.dietary, accommodation: counts.accommodation })}
-      </p>
+    <div className="mx-auto max-w-3xl">
+      <RepliesCard yes={counts.Attending} waiting={counts.Pending} declined={counts.Declined} total={counts.total} />
 
-      {/* Toolbar */}
-      <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
-        <label className="relative flex-1">
+      <div className="mt-4 flex items-center gap-2">
+        <label className="relative min-w-0 flex-1">
           <span className="sr-only">{t('search')}</span>
-          <span aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-charcoal/60">
-            ⌕
-          </span>
+          <Icon name="search" className="pointer-events-none absolute top-1/2 left-5 -translate-y-1/2 text-lg text-charcoal/50" />
           <input
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={t('searchPlaceholder')}
-            className={`${inputCls} mt-0 pl-9`}
+            placeholder={t('searchCount', { count: list.length })}
+            className="min-h-13 w-full rounded-full bg-mist pr-4 pl-13 text-base placeholder:text-charcoal/50 focus:ring-3 focus:ring-gold/20 focus:outline-none"
           />
         </label>
-        <div className="grid grid-cols-2 gap-2 sm:flex">
-          <select aria-label={t('filterSide')} value={side} onChange={(e) => setSide(e.target.value)} className={`${inputCls} mt-0 sm:w-40`}>
-            <option value="">{t('bothSides')}</option>
-            {GUEST_SIDES.map((s) => (
-              <option key={s} value={s}>
-                {optionLabel(tOpt, 'guestSide', s)}
-              </option>
-            ))}
-          </select>
-          <select aria-label={t('sortLabel')} value={sort} onChange={(e) => setSort(e.target.value as keyof typeof SORTS)} className={`${inputCls} mt-0 sm:w-40`}>
-            {Object.entries(SORTS).map(([k, v]) => (
-              <option key={k} value={k}>
-                {t('sortPrefix', { label: t(v.label) })}
-              </option>
-            ))}
-          </select>
-        </div>
-        <button type="button" onClick={() => setEditing('new')} className={`${btnPrimary} min-h-11 whitespace-nowrap`}>
-          {t('add')}
-        </button>
+        <Popover
+          label={t('more')}
+          button={<Icon name="dotsVertical" />}
+          buttonClassName="flex size-13 shrink-0 items-center justify-center rounded-full bg-mist text-xl transition hover:bg-linen"
+          align="end"
+          panelClassName="w-64"
+        >
+          {menu}
+        </Popover>
       </div>
 
-      <div className="mt-3 flex items-center justify-between text-xs text-charcoal/75">
-        <span aria-live="polite">
-          {t('showing', { shown: filtered.length, total: list.length })}
-        </span>
-        <button type="button" onClick={exportCsv} disabled={filtered.length === 0} className="min-h-11 px-1 font-medium tracking-[0.12em] text-sage uppercase hover:text-gold disabled:opacity-50">
-          {t('exportCsv')}
-        </button>
+      <div className="-mx-4 mt-3 flex gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:gap-2 sm:px-0" role="group" aria-label={t('filterLabel')}>
+        {(Object.keys(FILTERS) as (keyof typeof FILTERS)[]).map((key) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={filter === key}
+            onClick={() => setFilter(key)}
+            className={`min-h-11 shrink-0 rounded-full px-3.5 text-sm font-medium sm:px-5 transition-colors ${filter === key ? 'bg-charcoal text-white' : 'bg-mist hover:bg-linen'}`}
+          >
+            {t(`filters.${key}`)}
+          </button>
+        ))}
       </div>
 
-      {/* Desktop column headings */}
-      <div className="mt-2 hidden grid-cols-[minmax(0,2fr)_minmax(0,1.1fr)_7.5rem_4.5rem_minmax(0,1.2fr)_7rem] gap-4 border-b border-charcoal/20 px-4 pb-2 text-[11px] font-medium tracking-[0.15em] text-charcoal/75 uppercase md:grid">
-        <span>{t('colGuest')}</span>
-        <span>{t('colSide')}</span>
-        <span>{t('colRsvp')}</span>
-        <span>{t('colTable')}</span>
-        <span>{t('colDietary')}</span>
-        <span className="sr-only">{t('colActions')}</span>
-      </div>
+      {/* The reply filter lives in the menu, so say when it is on */}
+      {rsvp && (
+        <button type="button" onClick={() => setRsvp('')} className="mt-3 inline-flex min-h-9 items-center gap-2 rounded-full border border-linen px-3 text-xs font-medium">
+          <span aria-hidden="true" className={`size-2 rounded-full ${RSVP_DOT[rsvp]}`} />
+          {t(`status.${rsvp}`)}
+          <Icon name="x" />
+        </button>
+      )}
 
       {list.length === 0 ? (
-        <div className="mt-4 border border-dashed border-charcoal/25 px-6 py-14 text-center">
-          <p className="font-serif text-2xl">{t('emptyTitle')}</p>
-          <p className="mt-2 text-sm text-charcoal/75">{t('emptyBody')}</p>
-          <button type="button" onClick={() => setEditing('new')} className={`${btnPrimary} mt-6`}>
+        <div className="mt-4 rounded-3xl border border-dashed border-charcoal/20 px-6 py-14 text-center">
+          <p className="text-xl font-medium">{t('emptyTitle')}</p>
+          <p className="mt-2 text-sm text-charcoal/70">{t('emptyBody')}</p>
+          <button type="button" onClick={() => setOpen('new')} className={`${btnPrimary} mt-6`}>
             {t('addFirst')}
           </button>
         </div>
       ) : filtered.length === 0 ? (
-        <p className="mt-4 py-10 text-center text-sm text-charcoal/75">{t('noMatch')}</p>
+        <p className="mt-4 py-10 text-center text-sm text-charcoal/70">{t('noMatch')}</p>
       ) : (
-        <motion.ul layout className="mt-2 space-y-2 md:space-y-0 md:divide-y md:divide-linen md:border-b md:border-linen">
+        <motion.ul layout className="mt-4 rounded-3xl border border-linen p-2">
           <AnimatePresence initial={false}>
             {filtered.map((g) => (
               <motion.li
@@ -251,80 +273,61 @@ export function GuestManager({
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0, transition: { duration: 0.3, ease: EASE_OUT } }}
                 exit={{ opacity: 0, x: -20, transition: { duration: 0.2 } }}
-                className="border border-linen bg-paper px-4 py-3 md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,1.1fr)_7.5rem_4.5rem_minmax(0,1.2fr)_7rem] md:items-center md:gap-4 md:border-0 md:bg-transparent md:px-4 md:py-3 md:transition-colors md:hover:bg-paper"
               >
-                <div className="flex items-start justify-between gap-3 md:block">
-                  <button type="button" onClick={() => setEditing(g)} aria-label={t('editLabel', { name: g.fullName })} className="min-h-11 min-w-0 flex-1 text-left md:min-h-0">
-                    <span className="block truncate font-serif text-xl leading-tight font-medium hover:text-sage">
-                      {g.fullName}
-                      <span aria-hidden="true" className="ml-1.5 text-sm text-charcoal/50 md:hidden">
-                        ›
-                      </span>
+                <button type="button" onClick={() => setOpen({ id: g.id, editing: false })} className="flex w-full items-center gap-3 rounded-2xl p-2 text-left transition-colors hover:bg-mist">
+                  <Avatar guest={g} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-base font-medium">{g.fullName}</span>
+                    <span className="block truncate text-sm text-charcoal/65">
+                      {[g.groupOrFamily || optionLabel(tOpt, 'guestSide', g.side), g.tableNumber ? t('tableN', { table: g.tableNumber }) : null].filter(Boolean).join(' · ')}
                     </span>
-                    <span className="block truncate text-xs text-charcoal/75">
-                      {[g.guestType !== 'Adult' ? optionLabel(tOpt, 'guestType', g.guestType) : null, g.email, g.phone].filter(Boolean).join(' · ')}
-                    </span>
-                    {/* Phones: side, group and table on one line */}
-                    <span className="mt-1 block truncate text-sm text-charcoal/80 md:hidden">
-                      {[optionLabel(tOpt, 'guestSide', g.side), g.groupOrFamily, g.tableNumber ? t('tableN', { table: g.tableNumber }) : null].filter(Boolean).join(' · ')}
-                    </span>
-                  </button>
-                  <RsvpSelect guest={g} onChange={(v) => changeRsvp(g, v)} className="md:hidden" />
-                </div>
-                <p className="hidden text-sm text-charcoal/80 md:block">
-                  {[optionLabel(tOpt, 'guestSide', g.side), g.groupOrFamily].filter(Boolean).join(' · ') || <span className="text-charcoal/50">—</span>}
-                </p>
-                <RsvpSelect guest={g} onChange={(v) => changeRsvp(g, v)} className="hidden md:block" />
-                <p className="hidden text-sm md:block">{g.tableNumber || <span className="text-charcoal/50">—</span>}</p>
-                {(g.dietaryRestrictions || g.needsAccommodation) && (
-                  <div className="mt-2 flex flex-wrap gap-1.5 md:mt-0">
-                    {g.dietaryRestrictions && <span className="rounded-full border border-linen bg-white px-2.5 py-0.5 text-xs">{g.dietaryRestrictions}</span>}
-                    {g.needsAccommodation && <span className="rounded-full border border-sage/40 bg-sage-soft px-2.5 py-0.5 text-xs text-sage-dark">{t('needsRoom')}</span>}
-                  </div>
-                )}
-                {!(g.dietaryRestrictions || g.needsAccommodation) && <span className="hidden md:block" />}
-                <div className="mt-2 flex justify-end gap-1 md:mt-0">
-                  {g.slug && (
-                    <button
-                      type="button"
-                      onClick={() => copyInviteLink(g)}
-                      aria-label={t('copyLabel', { name: g.fullName })}
-                      title={t('copyTitle')}
-                      className="min-h-11 px-2 text-xs font-medium tracking-[0.12em] text-sage uppercase hover:text-gold"
-                    >
-                      {t('link')}
-                    </button>
-                  )}
-                  <button type="button" onClick={() => setEditing(g)} tabIndex={-1} aria-hidden="true" className="hidden min-h-11 px-2 text-xs font-medium tracking-[0.12em] text-sage uppercase hover:text-gold md:inline-block">
-                    {t('edit')}
-                  </button>
-                </div>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-mist px-3 py-1.5 text-xs font-medium">
+                    <span aria-hidden="true" className={`size-2 rounded-full ${RSVP_DOT[g.rsvpStatus]}`} />
+                    {t(`status.${g.rsvpStatus as Rsvp}`)}
+                  </span>
+                </button>
               </motion.li>
             ))}
           </AnimatePresence>
         </motion.ul>
       )}
+      {filtered.length !== list.length && filtered.length > 0 && (
+        <p className="mt-2 text-center text-xs text-charcoal/65" aria-live="polite">
+          {t('showing', { shown: filtered.length, total: list.length })}
+        </p>
+      )}
 
       <Modal
-        open={editing !== null}
-        onClose={() => setEditing(null)}
+        open={open === 'new' || current !== null}
+        onClose={() => setOpen(null)}
         size="lg"
-        title={editing === 'new' ? t('addTitle') : editing ? t('editTitle', { name: editing.fullName }) : ''}
-        description={editing === 'new' ? t('addDescription') : undefined}
+        fullScreenOnPhones
+        title={open === 'new' ? t('addTitle') : current ? (editing ? t('editTitle', { name: current.fullName }) : t('detailsTitle')) : ''}
+        description={open === 'new' ? t('addDescription') : undefined}
       >
-        {editing !== null && (
+        {open === 'new' || (current && editing) ? (
           <GuestForm
-            key={editing === 'new' ? 'new' : editing.id}
+            key={current?.id ?? 'new'}
             weddingId={weddingId}
-            guest={editing === 'new' ? null : editing}
+            guest={current}
             venues={venues}
             onSaved={(message, keepOpen) => {
               notify(message)
-              if (!keepOpen) setEditing(null)
+              if (!keepOpen) setOpen(current ? { id: current.id, editing: false } : null)
             }}
-            onDelete={editing === 'new' ? undefined : () => remove(editing)}
           />
-        )}
+        ) : current ? (
+          <GuestDetails
+            key={current.id}
+            guest={current}
+            hotel={venues.find((v) => v.id === current.assignedHotel)?.name ?? null}
+            onRsvp={(value) => changeRsvp(current, value)}
+            onEdit={() => setOpen({ id: current.id, editing: true })}
+            onDelete={() => remove(current)}
+            onCopyLink={current.slug ? () => copyLink(`/rsvp/${weddingSlug}/${current.slug}`, t('copied', { name: current.fullName })) : undefined}
+          />
+        ) : null}
       </Modal>
 
       {/* Toast */}
@@ -336,7 +339,7 @@ export function GuestManager({
               initial={{ opacity: 0, y: 16, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 8 }}
-              className={`pointer-events-auto px-5 py-3 text-sm shadow-lg ${toast.tone === 'ok' ? 'bg-charcoal text-ivory' : 'bg-red-800 text-white'}`}
+              className={`pointer-events-auto rounded-full px-5 py-3 text-sm shadow-lg ${toast.tone === 'ok' ? 'bg-charcoal text-white' : 'bg-red-800 text-white'}`}
             >
               {toast.tone === 'ok' ? '✓ ' : ''}
               {toast.text}
@@ -344,26 +347,108 @@ export function GuestManager({
           )}
         </AnimatePresence>
       </div>
-    </>
+    </div>
   )
 }
 
-function RsvpSelect({ guest, onChange, className = '' }: { guest: GuestRow; onChange: (v: string) => void; className?: string }) {
+/** Everything recorded about one guest, with the actions for them. */
+function GuestDetails({
+  guest,
+  hotel,
+  onRsvp,
+  onEdit,
+  onDelete,
+  onCopyLink,
+}: {
+  guest: GuestRow
+  hotel: string | null
+  onRsvp: (value: string) => void
+  onEdit: () => void
+  onDelete: () => void
+  onCopyLink?: () => void
+}) {
   const t = useTranslations('Guests')
   const tOpt = useTranslations('Options')
+  const [confirmDelete, setConfirmDelete] = useState(false)
+
+  const rows: [IconName, string, React.ReactNode][] = [
+    ['usersThree', t('side'), optionLabel(tOpt, 'guestSide', guest.side)],
+    ['heart', t('group'), guest.groupOrFamily],
+    ['user', t('guestType'), optionLabel(tOpt, 'guestType', guest.guestType)],
+    ['chair', t('table'), guest.tableNumber],
+    ['envelope', t('email'), guest.email && <a href={`mailto:${guest.email}`} className="underline underline-offset-4">{guest.email}</a>],
+    ['chat', t('phone'), guest.phone && <a href={`tel:${guest.phone}`} className="underline underline-offset-4">{guest.phone}</a>],
+    ['cake', t('dietary'), guest.dietaryRestrictions],
+    ['bed', t('needsAccommodation'), guest.needsAccommodation ? t('yes') : t('no')],
+    ...(guest.needsAccommodation ? ([['buildings', t('hotel'), hotel]] as [IconName, string, React.ReactNode][]) : []),
+    ['music', t('song'), guest.songRequest],
+  ]
+
   return (
-    <select
-      aria-label={t('rsvpFor', { name: guest.fullName })}
-      value={guest.rsvpStatus}
-      onChange={(e) => onChange(e.target.value)}
-      className={`min-h-9 shrink-0 cursor-pointer border px-2.5 py-1 text-xs font-medium tracking-wide uppercase transition-colors ${RSVP_STYLE[guest.rsvpStatus] ?? ''} ${className}`}
-    >
-      {RSVP_STATUSES.map((s) => (
-        <option key={s} value={s} className="bg-white text-charcoal normal-case">
-          {optionLabel(tOpt, 'rsvpStatus', s)}
-        </option>
-      ))}
-    </select>
+    <div>
+      <div className="flex flex-col items-center text-center">
+        <Avatar guest={guest} className="size-20 text-2xl" />
+        <p className="mt-3 text-2xl font-semibold break-words">{guest.fullName}</p>
+      </div>
+
+      <div className="mt-5 grid grid-cols-3 gap-2" role="group" aria-label={t('rsvpFor', { name: guest.fullName })}>
+        {RSVP_STATUSES.map((value) => {
+          const on = guest.rsvpStatus === value
+          return (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={on}
+              onClick={() => onRsvp(value)}
+              className={`flex min-h-11 items-center justify-center gap-2 rounded-full text-sm font-medium transition-colors ${on ? 'bg-charcoal text-white' : 'bg-mist hover:bg-linen'}`}
+            >
+              <span aria-hidden="true" className={`size-2 rounded-full ${RSVP_DOT[value]}`} />
+              {t(`status.${value}`)}
+            </button>
+          )
+        })}
+      </div>
+
+      <dl className="mt-5 divide-y divide-linen rounded-3xl border border-linen px-4">
+        {rows.map(([icon, label, value]) => (
+          <div key={label} className="flex items-center gap-3 py-3">
+            <Icon name={icon} className="text-xl text-charcoal/45" />
+            <dt className="shrink-0 text-sm text-charcoal/65">{label}</dt>
+            <dd className="min-w-0 flex-1 text-right text-sm font-medium break-words">{value || <span className="text-charcoal/40">—</span>}</dd>
+          </div>
+        ))}
+      </dl>
+
+      <div className="mt-5 grid gap-2 sm:grid-cols-2">
+        {onCopyLink && (
+          <button type="button" onClick={onCopyLink} className={btnSecondary}>
+            <Icon name="link" />
+            {t('copyTitle')}
+          </button>
+        )}
+        <button type="button" onClick={onEdit} className={btnPrimary}>
+          <Icon name="pencil" />
+          {t('edit')}
+        </button>
+      </div>
+
+      <div className="mt-3 flex justify-center">
+        {confirmDelete ? (
+          <span className="flex items-center gap-2">
+            <button type="button" onClick={onDelete} className="min-h-11 rounded-full bg-red-800 px-5 text-sm font-medium text-white hover:bg-red-900">
+              {t('confirmRemove')}
+            </button>
+            <button type="button" onClick={() => setConfirmDelete(false)} className="min-h-11 px-3 text-sm hover:underline">
+              {t('cancel')}
+            </button>
+          </span>
+        ) : (
+          <button type="button" onClick={() => setConfirmDelete(true)} className="min-h-11 px-3 text-sm font-medium text-red-800 hover:underline">
+            {t('remove')}
+          </button>
+        )}
+      </div>
+    </div>
   )
 }
 
@@ -372,23 +457,23 @@ function GuestForm({
   guest,
   venues,
   onSaved,
-  onDelete,
 }: {
   weddingId: number
   guest: GuestRow | null
   venues: Venue[]
   onSaved: (message: string, keepOpen: boolean) => void
-  onDelete?: () => void
 }) {
   const t = useTranslations('Guests')
   const [formKey, setFormKey] = useState(0)
   const [needsRoom, setNeedsRoom] = useState(guest?.needsAccommodation ?? false)
-  const [confirmDelete, setConfirmDelete] = useState(false)
   const [state, action] = useActionState(async (prev: FormState, formData: FormData) => {
     const result = await saveGuestAction(prev, formData)
     if (result.status === 'success') {
       const another = formData.get('intent') === 'another'
       onSaved(result.message, another)
+      if (guest && guest.rsvpStatus !== 'Attending' && formData.get('rsvpStatus') === 'Attending') {
+        celebrate({ guest: String(formData.get('fullName') || guest.fullName) })
+      }
       if (another) {
         setFormKey((k) => k + 1) // fresh, empty form for the next guest
         setNeedsRoom(false)
@@ -424,7 +509,7 @@ function GuestForm({
       </div>
       <Field name="dietaryRestrictions" label={t('dietary')} placeholder={t('dietaryPlaceholder')} defaultValue={guest?.dietaryRestrictions} />
 
-      <div className="border border-linen bg-white p-4">
+      <div className="rounded-2xl border border-linen p-4">
         <label className="flex min-h-11 cursor-pointer items-center gap-3">
           <input type="checkbox" name="needsAccommodation" checked={needsRoom} onChange={(e) => setNeedsRoom(e.target.checked)} className="size-5 accent-sage" />
           <span className="text-sm font-medium">{t('needsAccommodation')}</span>
@@ -442,24 +527,7 @@ function GuestForm({
 
       <Field name="songRequest" label={t('song')} defaultValue={guest?.songRequest} />
 
-      <div className="flex flex-col-reverse gap-3 border-t border-linen pt-5 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          {onDelete &&
-            (confirmDelete ? (
-              <span className="flex items-center gap-2">
-                <button type="button" onClick={onDelete} className="min-h-11 bg-red-800 px-4 text-xs tracking-[0.12em] text-white uppercase hover:bg-red-900">
-                  {t('confirmRemove')}
-                </button>
-                <button type="button" onClick={() => setConfirmDelete(false)} className="min-h-11 px-3 text-sm hover:underline">
-                  {t('cancel')}
-                </button>
-              </span>
-            ) : (
-              <button type="button" onClick={() => setConfirmDelete(true)} className="min-h-11 text-xs font-medium tracking-[0.12em] text-red-800 uppercase hover:underline">
-                {t('remove')}
-              </button>
-            ))}
-        </div>
+      <div className="flex justify-end border-t border-linen pt-5">
         <div className="flex flex-col gap-3 sm:flex-row">
           {!guest && <Submit intent="another" label={t('saveAnother')} className={btnSecondary} />}
           <Submit intent="close" label={guest ? t('saveChanges') : t('save')} className={btnPrimary} />

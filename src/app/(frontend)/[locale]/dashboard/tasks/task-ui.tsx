@@ -31,11 +31,13 @@ export const fieldLabelCls = 'text-[11px] font-medium tracking-[0.18em] text-cha
 /* People                                                              */
 /* ------------------------------------------------------------------ */
 
+const AVATAR_TONES = ['bg-[#f3e3d3]', 'bg-[#e4edd2]', 'bg-[#f4dbea]', 'bg-[#e2e6f2]', 'bg-[#f8eec4]']
+
 export function Avatar({ person, size = 'size-7' }: { person: TaskPerson | null; size?: string }) {
   return (
     <span
       aria-hidden="true"
-      className={`flex ${size} shrink-0 items-center justify-center rounded-full border-2 border-paper bg-sage-soft text-[10px] font-medium text-sage-dark`}
+      className={`flex ${size} shrink-0 items-center justify-center rounded-full border-2 border-paper text-[10px] font-semibold text-charcoal/70 ${person ? AVATAR_TONES[person.id % AVATAR_TONES.length] : 'bg-linen'}`}
     >
       {person ? initials(person.name) : '?'}
     </span>
@@ -83,6 +85,8 @@ export function Popover({
   children: (close: () => void) => React.ReactNode
 }) {
   const [open, setOpen] = useState(false)
+  // Where the panel fits: under the button, or above it near the bottom of the screen
+  const [place, setPlace] = useState<{ up: boolean; maxHeight?: number }>({ up: false })
   const rootRef = useRef<HTMLDivElement>(null)
   const panelId = useId()
   const buttonId = `${panelId}-button`
@@ -117,6 +121,12 @@ export function Popover({
         aria-controls={panelId}
         onClick={(e) => {
           e.stopPropagation()
+          const rect = e.currentTarget.getBoundingClientRect()
+          // Keep clear of the floating tab bar on small screens
+          const below = window.innerHeight - rect.bottom - (window.innerWidth < 1024 ? 96 : 16)
+          const above = rect.top - 16
+          const up = below < 320 && above > below
+          setPlace({ up, maxHeight: Math.max(160, up ? above : below) })
           setOpen((o) => !o)
         }}
         className={buttonClassName}
@@ -133,7 +143,8 @@ export function Popover({
             animate={{ opacity: 1, y: 0, transition: { duration: 0.18, ease: EASE_OUT } }}
             exit={{ opacity: 0, y: -4, transition: { duration: 0.12 } }}
             onClick={(e) => e.stopPropagation()}
-            className={`absolute top-full z-40 mt-1.5 max-h-[70vh] overflow-y-auto border border-linen bg-paper p-1.5 shadow-[0_18px_40px_-20px_rgb(35_33_32/0.5)] ${
+            style={{ maxHeight: place.maxHeight }}
+            className={`absolute z-40 ${place.up ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} overflow-y-auto border border-linen bg-paper p-1.5 shadow-[0_18px_40px_-20px_rgb(35_33_32/0.5)] ${
               align === 'end' ? 'right-0' : 'left-0'
             } ${panelClassName}`}
           >
@@ -221,7 +232,7 @@ export function DoneToggle({
     >
       <span
         className={`flex ${box} items-center justify-center rounded-full border-2 transition-colors ${busy ? 'animate-pulse' : ''} ${
-          done ? 'border-sage bg-sage text-ivory' : `${PRIORITY_STYLE[priority].ring} bg-white hover:bg-sage-soft`
+          done ? 'bg-brand border-transparent bg-origin-border text-white' : `${PRIORITY_STYLE[priority].ring} bg-white hover:bg-sage-soft`
         }`}
       >
         <svg viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth={2.5} aria-hidden="true">

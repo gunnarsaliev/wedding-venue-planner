@@ -3,55 +3,46 @@
 import { motion } from 'motion/react'
 import { useTranslations } from 'next-intl'
 
+import { Icon, type IconName } from '@/components/ui/Icon'
 import { Link, usePathname } from '@/i18n/navigation'
 import { EVE_OPEN_EVENT, isChatPath } from '@/lib/eve'
 
-const TABS: { href: string; label: 'overview' | 'guests' | 'seating' | 'checklist'; icon: string; match: (p: string) => boolean }[] = [
-  { href: '/dashboard', label: 'overview', icon: '◇', match: (p: string) => p === '/dashboard' },
-  { href: '/dashboard/guests', label: 'guests', icon: '♡', match: (p: string) => p.startsWith('/dashboard/guests') },
-  { href: '/dashboard/seating', label: 'seating', icon: '◯', match: (p: string) => p.startsWith('/dashboard/seating') },
-  { href: '/dashboard/tasks', label: 'checklist', icon: '✓', match: (p: string) => p.startsWith('/dashboard/tasks') },
-]
+type Tab = { href: string; label: 'overview' | 'guests' | 'vendors' | 'budget' | 'checklist'; icon: IconName; activeIcon: IconName }
 
-/** Thumb-reach navigation for phones; hidden from `lg` up where the header and Eve panel take over. */
-export function MobileTabBar() {
+const HOME: Tab = { href: '/dashboard', label: 'overview', icon: 'house', activeIcon: 'houseFill' }
+const TABS: Tab[] = [
+  HOME,
+  { href: '/dashboard/guests', label: 'guests', icon: 'users', activeIcon: 'usersFill' },
+  { href: '/dashboard/vendors', label: 'vendors', icon: 'briefcase', activeIcon: 'briefcaseFill' },
+  { href: '/dashboard/finance', label: 'budget', icon: 'wallet', activeIcon: 'walletFill' },
+]
+/** Vendor accounts can't see guests or money. */
+const VENDOR_TABS: Tab[] = [HOME, { href: '/dashboard/tasks', label: 'checklist', icon: 'listChecks', activeIcon: 'listChecks' }]
+
+const item = 'relative flex size-12 items-center justify-center rounded-full text-2xl'
+
+/** Floating, thumb-reach navigation for phones; hidden from `lg` up where the sidebar takes over. */
+export function MobileTabBar({ isVendor = false }: { isVendor?: boolean }) {
   const t = useTranslations('TabBar')
   const pathname = usePathname() // without the /bg prefix
   if (isChatPath(pathname)) return null // the message box needs the space
   return (
-    <nav
-      aria-label={t('label')}
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-linen bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
-    >
-      <ul className="mx-auto grid max-w-lg grid-cols-5">
-        {TABS.map((tab) => {
-          const active = tab.match(pathname)
+    <nav aria-label={t('label')} className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
+      <ul className="pointer-events-auto flex items-center gap-2 rounded-full border border-white bg-sage-soft/90 p-1.5 shadow-[0_12px_32px_-12px_rgb(23_19_20/0.35)] backdrop-blur-md">
+        {(isVendor ? VENDOR_TABS : TABS).map((tab) => {
+          const active = tab.href === '/dashboard' ? pathname === tab.href : pathname.startsWith(tab.href)
           return (
-            <li key={tab.label}>
-              <Link
-                href={tab.href}
-                aria-current={active ? 'page' : undefined}
-                className={`relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] tracking-[0.08em] uppercase transition-colors ${active ? 'text-sage-dark' : 'text-charcoal/75 active:text-sage'}`}
-              >
-                {active && <motion.span layoutId="tab-indicator" className="absolute inset-x-5 top-0 h-0.5 bg-gold" transition={{ type: 'spring', stiffness: 500, damping: 40 }} />}
-                <span aria-hidden="true" className="text-lg leading-none">
-                  {tab.icon}
-                </span>
-                {t(tab.label)}
+            <li key={tab.href}>
+              <Link href={tab.href} aria-current={active ? 'page' : undefined} aria-label={t(tab.label)} className={`${item} ${active ? 'text-charcoal' : 'text-charcoal/55'}`}>
+                {active && <motion.span layoutId="tab-indicator" className="absolute inset-0 rounded-full bg-white shadow-sm" transition={{ type: 'spring', stiffness: 500, damping: 40 }} />}
+                <Icon name={active ? tab.activeIcon : tab.icon} className="relative" />
               </Link>
             </li>
           )
         })}
         <li>
-          <button
-            type="button"
-            onClick={() => window.dispatchEvent(new Event(EVE_OPEN_EVENT))}
-            className="flex min-h-14 w-full flex-col items-center justify-center gap-0.5 text-[11px] tracking-[0.08em] text-sage-dark uppercase active:scale-95"
-          >
-            <span aria-hidden="true" className="text-lg leading-none text-gold">
-              ✦
-            </span>
-            {t('askEve')}
+          <button type="button" onClick={() => window.dispatchEvent(new Event(EVE_OPEN_EVENT))} aria-label={t('askEve')} className={`${item} text-gold active:scale-95`}>
+            <Icon name="sparkle" />
           </button>
         </li>
       </ul>

@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { getLocale, getTranslations } from 'next-intl/server'
 import { redirect } from 'next/navigation'
 
+import { PageShell } from '@/components/ui/Hero'
 import { cardCls } from '@/components/ui/styles'
 import type { Locale } from '@/i18n/locales'
 import { loginHref, redirect as localeRedirect } from '@/i18n/navigation'
@@ -41,8 +42,8 @@ export default async function FinancePage() {
   })
 
   return (
-    <div className="mx-auto max-w-6xl px-4 pt-6 sm:px-6 sm:pt-10">
-      <FinancialOverview wedding={active} budget={docs} headingAs="h1" />
-    </div>
+    <PageShell person={{ name: user.name, city: active.city }} title={t('metaTitle')} subtitle={active.title}>
+      <FinancialOverview wedding={active} budget={docs} showTitle={false} />
+    </PageShell>
   )
 }

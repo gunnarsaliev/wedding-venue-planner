@@ -182,7 +182,7 @@ export function AnimatedNumber({
 export function ProgressBar({
   value,
   className = 'h-1.5 bg-linen',
-  barClassName = 'bg-sage',
+  barClassName = 'bg-brand',
   label,
 }: {
   value: number

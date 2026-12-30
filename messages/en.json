@@ -24,10 +24,12 @@
     "guests": "Guests",
     "checklist": "Checklist",
     "askEve": "Ask Eve",
-    "seating": "Seating"
+    "seating": "Seating",
+    "vendors": "Vendors",
+    "budget": "Budget"
   },
   "Finance": {
-    "metaTitle": "Financial Overview",
+    "metaTitle": "Wedding Budget",
     "vendorBlocked": "The budget isn’t available to vendor accounts."
   },
   "Sidebar": {
@@ -41,7 +43,7 @@
     "seating": "Seating",
     "gifts": "Gifts",
     "more": "More",
-    "finance": "Financial Overview",
+    "finance": "Wedding Budget",
     "checklist": "Checklist",
     "team": "Team",
     "admin": "Admin",
@@ -76,7 +78,8 @@
       "confirm": "Delete",
       "cancel": "Keep",
       "deleteFailed": "That chat couldn’t be deleted. Please try again."
-    }
+    },
+    "vendors": "Vendors"
   },
   "Home": {
     "eyebrow": "The Wedding Planning Workspace",
@@ -489,7 +492,8 @@
       "3": "Lovely news!"
     },
     "receivedFrom": "received from {source}",
-    "pledgedBy": "pledged by {source}"
+    "pledgedBy": "pledged by {source}",
+    "guestComing": "{name} is coming!"
   },
   "CopyLink": {
     "copy": "Copy link",
@@ -516,7 +520,7 @@
     "daysCongrats": "days — congratulations!",
     "notSetUp": "This wedding hasn’t been set up yet. Finish onboarding to get a tailored checklist and budget.",
     "finishSetup": "Finish setup",
-    "financialOverview": "Financial Overview",
+    "financialOverview": "Wedding Budget",
     "fundingVsExpenses": "Funding vs. expenses",
     "manageEntries": "Manage entries ↓",
     "totalPledged": "Total pledged funding",
@@ -582,7 +586,11 @@
     "nextUp": "Next up",
     "allTasksDone": "Every task is done. Enjoy it!",
     "noTasksYet": "No tasks yet. Open the checklist to add the first one.",
-    "noDueDate": "No date"
+    "noDueDate": "No date",
+    "leftToSpend": "left to spend",
+    "overBudget": "over budget",
+    "gaugeLabel": "{committed} committed of {pledged} pledged",
+    "noCategorySpend": "No expenses logged yet."
   },
   "Tasks": {
     "metaTitle": "Checklist",
@@ -624,9 +632,6 @@
       "none": "No groups",
       "timeline": "Timeline"
     },
-    "columns": {
-      "task": "Task"
-    },
     "fields": {
       "title": "Title",
       "notes": "Notes",
@@ -655,7 +660,7 @@
       "title": "No tasks yet",
       "body": "Add the first thing to do, or ask Eve to plan the checklist with you.",
       "filteredTitle": "Nothing matches",
-      "filteredBody": "Try another search, or reset the filters to see every open task."
+      "filteredBody": "Try another search, or reset the filters to see every task."
     },
     "dialog": {
       "eyebrow": "Task #{id}",
@@ -726,7 +731,20 @@
     },
     "deleteShort": "Delete",
     "keep": "Keep",
-    "deleteNamed": "Delete “{title}”"
+    "deleteNamed": "Delete “{title}”",
+    "ofTotal": "{done} of {total}",
+    "tasksDone": "tasks done",
+    "you": "You",
+    "done": "done",
+    "due": "due {date}",
+    "overdueOn": "overdue {date}",
+    "more": "More options",
+    "rowMenu": "Options for {title}",
+    "columns": {
+      "task": "Task"
+    },
+    "sortBy": "Sort by",
+    "guestCount": "{count, plural, one {# guest} other {# guests}}"
   },
   "Progress": {
     "metaTitle": "Checklist progress",
@@ -851,7 +869,6 @@
     "back": "← Dashboard",
     "vendorBlocked": "The guest list is only available to the couple and their planners.",
     "heading": "Guest list",
-    "publicLinkHint": "Anyone can RSVP at this link. For a personal link with the guest’s name filled in, use “Link” next to each guest.",
     "sortName": "Name",
     "sortRsvp": "RSVP",
     "sortTable": "Table",
@@ -859,34 +876,17 @@
     "copied": "Copied {name}’s RSVP link",
     "copyFailed": "Couldn’t copy the link",
     "removed": "{name} removed",
-    "ofInvited": "of ~{count} invited",
-    "allGuests": "All guests",
     "needs": "{dietary} with dietary needs · {accommodation} need accommodation",
     "search": "Search guests",
-    "searchPlaceholder": "Search name, family, table, dietary…",
-    "filterSide": "Filter by side",
-    "bothSides": "Both sides",
     "sortLabel": "Sort guests",
-    "sortPrefix": "Sort: {label}",
-    "add": "+ Add guest",
     "showing": "Showing {shown} of {total}",
     "exportCsv": "Export CSV",
-    "colGuest": "Guest",
-    "colSide": "Side / group",
-    "colRsvp": "RSVP",
-    "colTable": "Table",
-    "colDietary": "Dietary & stay",
-    "colActions": "Actions",
     "emptyTitle": "No guests yet",
     "emptyBody": "Add them here, share your RSVP link, or just tell Eve who’s coming.",
     "addFirst": "+ Add your first guest",
     "noMatch": "No guests match these filters.",
-    "editLabel": "Edit {name}",
     "tableN": "Table {table}",
-    "needsRoom": "Needs room",
-    "copyLabel": "Copy {name}’s personal RSVP link",
     "copyTitle": "Copy personal RSVP link",
-    "link": "Link",
     "edit": "Edit",
     "addTitle": "Add a guest",
     "editTitle": "Edit {name}",
@@ -915,7 +915,30 @@
     "save": "Save guest",
     "saving": "Saving…",
     "seatingLink": "Seating plan",
-    "giftsLink": "Gift list"
+    "giftsLink": "Gift list",
+    "summary": "{yes} coming · {waiting} still waiting",
+    "all": "All",
+    "addGuest": "Add guest",
+    "copyRsvpLink": "Copy RSVP link",
+    "publicCopied": "RSVP link copied",
+    "more": "More options",
+    "filterLabel": "Filter guests",
+    "searchCount": "Search {count, plural, one {# guest} other {# guests}}",
+    "detailsTitle": "Guest details",
+    "yes": "Yes",
+    "no": "No",
+    "filters": {
+      "all": "All",
+      "bride": "Bride",
+      "groom": "Groom",
+      "family": "Family",
+      "friends": "Friends"
+    },
+    "status": {
+      "Attending": "Coming",
+      "Pending": "Waiting",
+      "Declined": "Declined"
+    }
   },
   "Actions": {
     "signInAgain": "Please sign in again.",
@@ -1628,5 +1651,35 @@
     "cta": "Accept invitation",
     "expires": "This link works once and expires in {days} days.",
     "ignore": "If you weren’t expecting it, you can ignore this email."
+  },
+  "Hero": {
+    "hi": "Hi, {name}"
+  },
+  "Replies": {
+    "title": "Guest replies",
+    "ofComing": "of {total} coming",
+    "yes": "{count} yes",
+    "waiting": "{count} waiting",
+    "declined": "{count} declined"
+  },
+  "Vendors": {
+    "metaTitle": "Our Vendors",
+    "summary": "{count, plural, one {# vendor} other {# vendors}} · {booked} booked",
+    "empty": "No vendors yet. Add them in the admin and they show up here.",
+    "manage": "Manage vendors",
+    "vendorBlocked": "This page isn’t available to vendor accounts.",
+    "booked": "Booked",
+    "paid": "Paid",
+    "overdue": "Overdue",
+    "due": "Due {date}",
+    "noAmount": "No budget item linked",
+    "status": {
+      "Researching": "Researching",
+      "Contacted": "Contacted",
+      "Quote Received": "Quote received",
+      "Shortlisted": "Shortlisted",
+      "Contract Signed": "Booked",
+      "Paid in Full": "Paid"
+    }
   }
 }

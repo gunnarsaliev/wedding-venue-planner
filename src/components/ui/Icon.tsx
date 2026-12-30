@@ -6,7 +6,16 @@
  */
 export const ICONS = {
   sparkle: 'icon-[ph--sparkle-fill]',
+  mapPin: 'icon-[ph--map-pin]',
+  dotsVertical: 'icon-[ph--dots-three-vertical]',
+  briefcase: 'icon-[ph--briefcase]',
+  briefcaseFill: 'icon-[ph--briefcase-fill]',
+  wallet: 'icon-[ph--wallet]',
+  walletFill: 'icon-[ph--wallet-fill]',
+  houseFill: 'icon-[ph--house-fill]',
+  usersFill: 'icon-[ph--users-fill]',
   heart: 'icon-[ph--heart-fill]',
+  heartOutline: 'icon-[ph--heart]',
   listChecks: 'icon-[ph--list-checks]',
   listBullets: 'icon-[ph--list-bullets]',
   arrowsOut: 'icon-[ph--arrows-out-simple]',

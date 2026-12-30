@@ -20,6 +20,7 @@ export function Modal({
   description,
   size = 'md',
   bare = false,
+  fullScreenOnPhones = false,
   children,
 }: {
   open: boolean
@@ -29,6 +30,8 @@ export function Modal({
   size?: 'md' | 'lg' | 'xl'
   /** The children bring their own header, close button and scrolling; the title is kept for screen readers. */
   bare?: boolean
+  /** Fill the whole screen below `sm` instead of showing a bottom sheet. */
+  fullScreenOnPhones?: boolean
   children: React.ReactNode
 }) {
   const t = useTranslations('Common')
@@ -101,7 +104,7 @@ export function Modal({
             aria-modal="true"
             aria-labelledby={titleId}
             tabIndex={-1}
-            className={`relative flex max-h-[92vh] w-full ${width} flex-col border border-gold/30 bg-paper text-charcoal shadow-[0_30px_80px_-30px_rgb(35_33_32/0.6)] outline-none sm:max-h-[88vh]`}
+            className={`relative flex w-full ${width} flex-col border border-linen bg-paper ${fullScreenOnPhones ? 'h-dvh rounded-none pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] sm:h-auto sm:rounded-3xl sm:py-0' : 'max-h-[92vh] rounded-t-3xl sm:rounded-3xl'} text-charcoal shadow-[0_30px_80px_-30px_rgb(35_33_32/0.6)] outline-none sm:max-h-[88vh]`}
             initial={{ opacity: 0, y: 32, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1, transition: { duration: 0.4, ease: EASE_OUT } }}
             exit={{ opacity: 0, y: 20, scale: 0.98, transition: { duration: 0.2 } }}

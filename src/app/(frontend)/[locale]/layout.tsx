@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation'
 import NextLink from 'next/link'
 import { hasLocale, NextIntlClientProvider } from 'next-intl'
 import { getTranslations, setRequestLocale } from 'next-intl/server'
-import { Raleway } from 'next/font/google'
+import { Inter, Yeseva_One } from 'next/font/google'
 import { cookies } from 'next/headers'
 import React from 'react'
 
@@ -27,11 +27,17 @@ import type { User, Wedding } from '@/payload-types'
 import { logoutAction } from './actions'
 import './styles.css'
 
-/** The app's single typeface: Raleway (variable weight, with italics and Cyrillic for Bulgarian). */
-const appFont = Raleway({
+/** Inter for text, Yeseva One for page titles. Both cover Cyrillic for Bulgarian. */
+const appFont = Inter({
   subsets: ['latin', 'latin-ext', 'cyrillic', 'cyrillic-ext'],
   style: ['normal', 'italic'],
   variable: '--font-app',
+  display: 'swap',
+})
+const titleFont = Yeseva_One({
+  subsets: ['latin', 'latin-ext', 'cyrillic', 'cyrillic-ext'],
+  weight: '400',
+  variable: '--font-title',
   display: 'swap',
 })
 
@@ -82,7 +88,7 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover', // lets the tab bar and Eve respect the iPhone home indicator
-  themeColor: '#faf8f5',
+  themeColor: '#ffffff',
 }
 
 export default async function LocaleLayout({ children, params }: Props) {
@@ -101,7 +107,7 @@ export default async function LocaleLayout({ children, params }: Props) {
       lang={locale}
       // Lets Next.js skip smooth scrolling (styles.css) during route transitions
       data-scroll-behavior="smooth"
-      className={appFont.variable}
+      className={`${appFont.variable} ${titleFont.variable}`}
       // Reserve space for Eve's docked panel before hydration (the drawer keeps it in sync)
       style={user ? ({ '--eve-offset': eveOpen ? EVE_WIDTH_OPEN : EVE_WIDTH_CLOSED } as React.CSSProperties) : undefined}
     >
@@ -169,7 +175,7 @@ export default async function LocaleLayout({ children, params }: Props) {
             >
               {children}
             </AppShell>
-            {user && <MobileTabBar />}
+            {user && <MobileTabBar isVendor={user.role === 'vendor'} />}
             {user && <Celebration />}
             {user && (
               <LazyEveAssistantDrawer

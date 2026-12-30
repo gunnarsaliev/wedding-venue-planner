@@ -3,10 +3,11 @@
 import { useTranslations } from 'next-intl'
 import { useDeferredValue, useEffect, useMemo, useOptimistic, useState, useTransition } from 'react'
 
-import { AnimatedNumber, ProgressBar } from '@/components/motion'
+import { ProgressBar } from '@/components/motion'
 import { Icon } from '@/components/ui/Icon'
 import { useStoredChoice } from '@/hooks/useStoredFlag'
 import { btnPrimary } from '@/components/ui/styles'
+import { Link } from '@/i18n/navigation'
 import { optionLabel } from '@/i18n/options'
 import type { PhasePlan } from '@/lib/tasks/phases'
 import {
@@ -18,26 +19,24 @@ import {
   type TaskStatus,
   type TimelinePhase,
 } from '@/lib/constants'
-import { addDays, filterTasks, isOverdue, sortTasks, todayDay, type TaskFilters, type TaskItem, type TaskPerson, type TaskSort } from '@/lib/tasks/logic'
+import { filterTasks, sortTasks, todayDay, type TaskFilters, type TaskItem, type TaskPerson, type TaskSort } from '@/lib/tasks/logic'
 
 import { deleteTaskAction, updateTaskAction } from './actions'
 import { blankTask, TaskDialog, type TaskPermissions } from './TaskDialog'
 import { TaskSchedule } from './TaskSchedule'
-import { TaskTable } from './TaskTable'
-import { chipCls, MenuHeading, MenuOption, Popover, PRIORITY_STYLE, STATUS_STYLE, toolBtnCls } from './task-ui'
+import { TaskList } from './TaskList'
+import { MenuHeading, MenuOption, Popover, PRIORITY_STYLE, toolBtnCls } from './task-ui'
 
 /**
  * The task manager for one wedding: readiness, search, filters, sorting and
- * grouping, a spreadsheet of tasks (TaskTable) or the timeline, and the task dialog.
+ * grouping, the list of tasks (TaskList) or the timeline, and the task dialog.
  * Filters live in the browser; `?task=<id>` opens a task (comment links).
  */
 
 const GROUPS = ['phase', 'status', 'timeline', 'none'] as const
 type Group = (typeof GROUPS)[number]
 
-const OPEN_STATUSES: TaskStatus[] = TASK_STATUSES.filter((s) => s !== 'done')
-
-const DEFAULT_FILTERS: TaskFilters = { query: '', statuses: OPEN_STATUSES, priorities: [], categories: [], phases: [], assignee: '' }
+const DEFAULT_FILTERS: TaskFilters = { query: '', statuses: [...TASK_STATUSES], priorities: [], categories: [], phases: [], assignee: '' }
 
 type Patch = { id: number; status: TaskStatus } | { id: number; deleted: true }
 
@@ -64,9 +63,10 @@ export function TaskBoard({
 }) {
   const t = useTranslations('Tasks')
   const to = useTranslations('Options')
+  const tp = useTranslations('Progress')
   const [filters, setFilters] = useState<TaskFilters>(DEFAULT_FILTERS)
   const [sort, setSort] = useState<TaskSort>('due')
-  const [group, setGroup] = useStoredChoice<Group>('vv-tasks-group', GROUPS, 'phase')
+  const [group, setGroup] = useStoredChoice<Group>('vv-tasks-group', GROUPS, 'none')
   const [error, setError] = useState<string | null>(null)
   const [, startTransition] = useTransition()
   const query = useDeferredValue(filters.query)
@@ -91,7 +91,6 @@ export function TaskBoard({
   const memberIds = useMemo(() => people.map((p) => p.id), [people])
   const personById = useMemo(() => new Map(people.map((p) => [p.id, p])), [people])
   const today = todayDay()
-  const weekAhead = addDays(today, 7)
 
   const visible = useMemo(
     () =>
@@ -129,15 +128,8 @@ export function TaskBoard({
 
   const stats = useMemo(() => {
     const done = optimistic.filter((task) => task.status === 'done').length
-    return {
-      total: optimistic.length,
-      done,
-      pct: optimistic.length ? Math.round((done / optimistic.length) * 100) : 0,
-      overdue: optimistic.filter((task) => isOverdue(task, today)).length,
-      thisWeek: optimistic.filter((task) => task.status !== 'done' && task.dueDate && task.dueDate >= today && task.dueDate <= weekAhead).length,
-      mine: optimistic.filter((task) => task.status !== 'done' && task.assignedTo.includes(me.id)).length,
-    }
-  }, [optimistic, today, weekAhead, me.id])
+    return { total: optimistic.length, done, pct: optimistic.length ? Math.round((done / optimistic.length) * 100) : 0 }
+  }, [optimistic])
 
   const setStatus = (task: TaskItem, status: TaskStatus) =>
     startTransition(async () => {
@@ -160,68 +152,60 @@ export function TaskBoard({
     })
 
   const extraFilterCount = filters.priorities.length + filters.categories.length + filters.phases.length + (filters.assignee ? 1 : 0)
-  const statusesChanged = filters.statuses.length !== OPEN_STATUSES.length || filters.statuses.some((s) => !OPEN_STATUSES.includes(s))
+  const statusesChanged = filters.statuses.length !== TASK_STATUSES.length
   const filtered = Boolean(filters.query) || extraFilterCount > 0 || statusesChanged
   const reset = () => setFilters(DEFAULT_FILTERS)
 
   const openNew = (defaults: Partial<TaskItem> = {}) => setNewTask((n) => ({ key: n.key + 1, open: true, defaults }))
 
-  return (
+  const searchInput = (className: string) => (
+    <label className={`relative min-w-0 flex-1 ${className}`}>
+      <span className="sr-only">{t('search')}</span>
+      <Icon name="search" className="pointer-events-none absolute top-1/2 left-5 -translate-y-1/2 text-lg text-charcoal/50" />
+      <input
+        type="search"
+        value={filters.query}
+        onChange={(e) => setFilters((f) => ({ ...f, query: e.target.value }))}
+        placeholder={t('search')}
+        className="min-h-13 w-full rounded-full bg-mist pr-4 pl-13 text-base placeholder:text-charcoal/50 focus:ring-3 focus:ring-gold/20 focus:outline-none"
+      />
+    </label>
+  )
+
+  // Phones have no Timeline: it scrolls sideways, so they get the list instead
+  const menu = (close: () => void, phone = false) => (
     <>
-      {/* Readiness */}
-      <section aria-label={t('readiness')} className="mt-6 grid gap-px overflow-hidden border border-linen bg-linen sm:grid-cols-[1.6fr_1fr_1fr_1fr]">
-        <div className="bg-paper px-5 py-4">
-          <p className="text-[11px] tracking-[0.2em] text-charcoal/75 uppercase">{t('readiness')}</p>
-          <p className="mt-1 font-serif text-3xl font-medium">
-            <AnimatedNumber value={stats.pct} suffix="%" />{' '}
-            <span className="text-base text-charcoal/75 italic">{t('doneOf', { done: stats.done, total: stats.total })}</span>
-          </p>
-          <ProgressBar value={stats.pct} className="mt-2 h-1.5 bg-linen" barClassName="bg-gradient-to-r from-sage to-gold" label={t('complete')} />
-        </div>
-        {(
-          [
-            ['overdue', stats.overdue, stats.overdue > 0 ? 'text-red-800' : 'text-charcoal/60'],
-            ['thisWeek', stats.thisWeek, 'text-gold'],
-            ['assignedToMe', stats.mine, 'text-sage'],
-          ] as const
-        ).map(([key, value, tone]) => (
-          <div key={key} className="bg-paper px-5 py-4">
-            <span className="block text-[11px] tracking-[0.2em] text-charcoal/75 uppercase">{t(`stats.${key}`)}</span>
-            <span className={`mt-1 block font-serif text-3xl font-medium ${tone}`}>
-              <AnimatedNumber value={value} />
-            </span>
-          </div>
-        ))}
-      </section>
-
-      {/* Toolbar */}
-      <div className="sticky top-0 z-20 -mx-4 mt-6 border-b border-linen bg-ivory/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="relative min-w-0 flex-1 basis-56">
-            <span className="sr-only">{t('search')}</span>
-            <Icon name="search" className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-charcoal/50" />
-            <input
-              type="search"
-              value={filters.query}
-              onChange={(e) => setFilters((f) => ({ ...f, query: e.target.value }))}
-              placeholder={t('search')}
-              className="min-h-10 w-full border border-charcoal/20 bg-white pr-3 pl-9 text-sm placeholder:text-charcoal/50 focus:border-sage focus:ring-3 focus:ring-sage/20 focus:outline-none"
-            />
-          </label>
-
-          <Popover
-            label={t('filters.title')}
-            button={
-              <>
-                <Icon name="funnel" />
-                {t('filters.title')}
-                {extraFilterCount > 0 && <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-sage px-1.5 text-[11px] text-ivory">{extraFilterCount}</span>}
-              </>
-            }
-            align="end"
-          >
-            {() => (
-              <>
+              {permissions.canManage && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    close()
+                    openNew()
+                  }}
+                  className="flex min-h-10 w-full items-center gap-2.5 rounded-lg px-2 text-left text-sm font-medium hover:bg-mist"
+                >
+                  <Icon name="plus" />
+                  {t('new')}
+                </button>
+              )}
+              <MenuHeading>{t('filters.statuses')}</MenuHeading>
+              {TASK_STATUSES.map((status) => (
+                <MenuOption key={status} selected={filters.statuses.includes(status)} onClick={() => toggle('statuses', status)}>
+                  {optionLabel(to, 'taskStatus', status)}
+                </MenuOption>
+              ))}
+              <MenuHeading>{t('sortBy')}</MenuHeading>
+              {(['due', 'priority', 'phase', 'title'] as const).map((value) => (
+                <MenuOption key={value} multi={false} selected={sort === value} onClick={() => setSort(value)}>
+                  {t(`sort.${value}`)}
+                </MenuOption>
+              ))}
+              <MenuHeading>{t('group.title')}</MenuHeading>
+              {GROUPS.filter((value) => !phone || value !== 'timeline').map((value) => (
+                <MenuOption key={value} multi={false} selected={(phone && group === 'timeline' ? 'none' : group) === value} onClick={() => setGroup(value)}>
+                  {t(`group.${value}`)}
+                </MenuOption>
+              ))}
                 <MenuHeading>{t('fields.people')}</MenuHeading>
                 {[
                   ['', t('anyone')],
@@ -252,65 +236,66 @@ export function TaskBoard({
                     {optionLabel(to, 'taskCategory', c)}
                   </MenuOption>
                 ))}
-              </>
-            )}
-          </Popover>
+    </>
+  )
 
-          <label className={`${toolBtnCls} pr-1`}>
-            <Icon name="sort" />
-            <span className="sr-only">{t('sort.title')}</span>
-            <select value={sort} onChange={(e) => setSort(e.target.value as TaskSort)} className="min-h-9 bg-transparent pr-1 text-sm focus:outline-none">
-              {(['due', 'priority', 'phase', 'title'] as const).map((s) => (
-                <option key={s} value={s}>
-                  {t(`sort.${s}`)}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className={`${toolBtnCls} pr-1`}>
-            <Icon name="listBullets" />
-            <span className="sr-only">{t('group.title')}</span>
-            <select value={group} onChange={(e) => setGroup(e.target.value as Group)} className="min-h-9 bg-transparent pr-1 text-sm focus:outline-none">
-              {GROUPS.map((g) => (
-                <option key={g} value={g}>
-                  {t(`group.${g}`)}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          {permissions.canManage && (
-            <button type="button" onClick={() => openNew()} className={`${btnPrimary} ml-auto px-5 py-2.5`}>
-              <Icon name="plus" />
-              {t('new')}
-            </button>
-          )}
+  return (
+    <>
+      {/* Progress */}
+      <section aria-label={t('readiness')} className="rounded-3xl bg-mist p-5 lg:mt-4">
+        <div className="flex items-baseline justify-between gap-3">
+          <p className="text-4xl font-medium tabular-nums">{t('ofTotal', { done: stats.done, total: stats.total })}</p>
+          <div className="flex items-center gap-2 self-center">
+            <p className="text-sm text-charcoal/65">{t('tasksDone')}</p>
+            {/* Phones: search, filters and the progress log live in this menu */}
+            <div className="lg:hidden">
+              <Popover
+                label={t('more')}
+                button={<Icon name="dotsVertical" />}
+                buttonClassName="-mr-2 flex size-10 items-center justify-center rounded-full text-xl transition hover:bg-linen"
+                align="end"
+                panelClassName="w-72"
+              >
+                {(close) => (
+                  <>
+                    <div className="flex p-1">{searchInput('')}</div>
+                    <Link href="/dashboard/tasks/progress" className="flex min-h-10 items-center gap-2.5 rounded-lg px-2 text-sm font-medium hover:bg-mist">
+                      <Icon name="calendar" />
+                      {tp('nav.progress')}
+                    </Link>
+                    {menu(close, true)}
+                  </>
+                )}
+              </Popover>
+            </div>
+          </div>
         </div>
+        <ProgressBar value={stats.pct} className="mt-4 h-3 rounded-full bg-linen" barClassName="bg-brand rounded-full" label={t('complete')} />
+      </section>
 
-        <div className="-mx-4 mt-3 flex snap-x items-center gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0" role="group" aria-label={t('filters.statuses')}>
-          {TASK_STATUSES.map((s) => {
-            const on = filters.statuses.includes(s)
-            const count = optimistic.filter((task) => task.status === s).length
-            return (
-              <button key={s} type="button" aria-pressed={on} onClick={() => toggle('statuses', s)} className={`${chipCls(on)} snap-start`}>
-                <span aria-hidden="true" className={`size-1.5 rounded-full ${on ? 'bg-ivory' : STATUS_STYLE[s].dot}`} />
-                {optionLabel(to, 'taskStatus', s)}
-                <span className={`tabular-nums ${on ? 'text-ivory/80' : 'text-charcoal/50'}`}>{count}</span>
-              </button>
-            )
-          })}
-          <span className="ml-auto text-xs whitespace-nowrap text-charcoal/70" aria-live="polite">
-            {t('visibleCount', { count: visible.length, total: optimistic.length })}
-          </span>
-          {filtered && (
-            <button type="button" onClick={reset} className="inline-flex min-h-9 shrink-0 items-center gap-1 text-xs font-medium tracking-[0.12em] text-sage uppercase hover:text-gold">
-              <Icon name="x" />
-              {t('filters.reset')}
-            </button>
-          )}
-        </div>
+      {/* Search and menu */}
+      <div className="mt-4 hidden items-center gap-2 lg:flex">
+        {searchInput('')}
+        <Popover
+          label={t('more')}
+          button={<Icon name="dotsVertical" />}
+          buttonClassName="flex size-13 shrink-0 items-center justify-center rounded-full bg-mist text-xl transition hover:bg-linen"
+          align="end"
+          panelClassName="w-64"
+        >
+          {menu}
+        </Popover>
       </div>
+
+      {filtered && (
+        <div className="mt-3 flex items-center justify-between gap-3 px-2 text-xs text-charcoal/65">
+          <span aria-live="polite">{t('visibleCount', { count: visible.length, total: optimistic.length })}</span>
+          <button type="button" onClick={reset} className="inline-flex min-h-9 items-center gap-1 font-medium text-charcoal">
+            <Icon name="x" />
+            {t('filters.reset')}
+          </button>
+        </div>
+      )}
 
       {error && (
         <p role="alert" className="mt-4 text-sm text-red-800">
@@ -320,7 +305,7 @@ export function TaskBoard({
 
       {/* List */}
       {visible.length === 0 ? (
-        <div className="mt-8 border border-dashed border-charcoal/20 px-6 py-14 text-center">
+        <div className="mt-4 rounded-3xl border border-dashed border-charcoal/20 px-6 py-14 text-center">
           <Icon name="listChecks" className="text-3xl text-gold" />
           <p className="mt-3 font-serif text-2xl">{filtered ? t('empty.filteredTitle') : t('empty.title')}</p>
           <p className="mt-1 text-sm text-charcoal/75">{filtered ? t('empty.filteredBody') : t('empty.body')}</p>
@@ -337,13 +322,33 @@ export function TaskBoard({
           )}
         </div>
       ) : group === 'timeline' ? (
-        <TaskSchedule tasks={visible} today={today} weddingDay={weddingDay} plan={plan} personById={personById} onOpen={setDetailsId} />
+        <>
+          <div className="hidden lg:block">
+            <TaskSchedule tasks={visible} today={today} weddingDay={weddingDay} plan={plan} personById={personById} onOpen={setDetailsId} />
+          </div>
+          <div className="lg:hidden">
+            <TaskList
+              groups={groups}
+              group="none"
+              today={today}
+              plan={plan}
+              me={me}
+              personById={personById}
+              canManage={permissions.canManage}
+              onOpen={setDetailsId}
+              onStatus={setStatus}
+              onDelete={remove}
+              onNew={openNew}
+            />
+          </div>
+        </>
       ) : (
-        <TaskTable
+        <TaskList
           groups={groups}
           group={group}
           today={today}
           plan={plan}
+          me={me}
           personById={personById}
           canManage={permissions.canManage}
           onOpen={setDetailsId}

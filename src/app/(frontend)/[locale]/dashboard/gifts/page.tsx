@@ -2,8 +2,8 @@ import type { Metadata } from 'next'
 import { getLocale, getTranslations } from 'next-intl/server'
 import { redirect } from 'next/navigation'
 
-import { Reveal } from '@/components/motion'
-import { cardCls, eyebrowCls } from '@/components/ui/styles'
+import { PageShell } from '@/components/ui/Hero'
+import { cardCls } from '@/components/ui/styles'
 import { DEFAULT_LOCALE, type Locale } from '@/i18n/locales'
 import { Link, loginHref, redirect as localeRedirect } from '@/i18n/navigation'
 import { loadCoupleGifts } from '@/lib/gifts/service'
@@ -56,13 +56,7 @@ export default async function GiftsPage() {
   const shareUrl = wedding.slug ? `${siteUrl()}${prefix}/rsvp/${wedding.slug}/gifts` : null
 
   return (
-    <div className="mx-auto max-w-6xl px-4 pt-6 sm:px-6 sm:pt-10">
-      {back}
-      <Reveal immediate className="mt-2 border-b border-linen pb-5">
-        <p className={eyebrowCls}>{wedding.title}</p>
-        <h1 className="mt-1 font-serif text-4xl font-medium sm:text-5xl">{t('heading')}</h1>
-        <p className="mt-2 max-w-2xl text-charcoal/75">{t('intro')}</p>
-      </Reveal>
+    <PageShell person={{ name: user.name, city: active.city }} title={t('heading')} subtitle={wedding.title ?? undefined}>
       <GiftManager
         weddingId={wedding.id}
         currency={wedding.currency ?? 'EUR'}
@@ -71,6 +65,6 @@ export default async function GiftsPage() {
         initialReservations={reservations}
         initialSettings={settings}
       />
-    </div>
+    </PageShell>
   )
 }
