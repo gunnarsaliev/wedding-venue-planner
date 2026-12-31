@@ -1,19 +1,21 @@
 'use client'
 
-import { AnimatePresence, motion } from 'motion/react'
-import { useActionState, useMemo, useOptimistic, useState, useTransition } from 'react'
+import { useActionState, useState, useTransition } from 'react'
 import { useFormStatus } from 'react-dom'
 import { useLocale, useTranslations } from 'next-intl'
 
-import { EASE_OUT } from '@/components/motion'
+import { ProgressBar } from '@/components/motion'
 import { celebrate } from '@/components/motion/Celebration'
+import { BudgetGauge } from '@/components/ui/BudgetGauge'
+import { Icon, type IconName } from '@/components/ui/Icon'
 import { Modal } from '@/components/ui/Modal'
+import { btnPrimary, btnSecondary, inputCls, labelCls } from '@/components/ui/styles'
 import { INTL_LOCALE } from '@/i18n/locales'
 import { optionLabel, type OptionGroup } from '@/i18n/options'
-import { btnPrimary, btnSecondary, inputCls, labelCls } from '@/components/ui/styles'
 import { EXPENSE_CATEGORIES, FUNDING_SOURCES, FUNDING_STATUSES, PAYMENT_STATUSES } from '@/lib/constants'
 
 import { deleteBudgetEntryAction, logBudgetEntryAction, settleBudgetEntryAction, type LogEntryState } from './actions'
+import { MenuOption, Popover } from './tasks/task-ui'
 
 export type BudgetRow = {
   id: number
@@ -34,304 +36,388 @@ export type BudgetRow = {
 }
 
 type Tab = 'expense' | 'fund'
-type Editing = { type: Tab; entry: BudgetRow | null } | null
-
-const PAYMENT_TONE: Record<string, string> = {
-  'Paid in Full': 'border-sage bg-sage text-ivory',
-  'Partially Paid': 'border-gold/60 bg-gold-light/20 text-charcoal',
-  'Deposit Paid': 'border-gold/60 bg-gold-light/20 text-charcoal',
-  Unpaid: 'border-charcoal/30 text-charcoal/80',
-}
-const FUNDING_TONE: Record<string, string> = {
-  'Received in Account': 'border-sage bg-sage text-ivory',
-  'Partially Received': 'border-gold/60 bg-gold-light/20 text-charcoal',
-  Pledged: 'border-charcoal/30 text-charcoal/80',
-}
-
 const committedOf = (e: BudgetRow) => ((e.actualCost ?? 0) > 0 ? e.actualCost! : (e.estimatedCost ?? 0))
-/** Seeded contribution rows are titled "Contribution — <source>" (or "Принос — …"); the source already shows. */
-const isSeededContribution = (e: BudgetRow) => /^(Contribution|Принос) — /.test(e.title)
+type Group = { tab: Tab; key: string }
+/** What the window shows: a category or contributor, one of its entries, or the form. */
+type Sheet = {
+  group?: Group
+  entryId?: number
+  form?: { type: Tab; entry: BudgetRow | null; preset?: string }
+}
 
-const isEmptyExpense = (e: BudgetRow) => !e.estimatedCost && !e.actualCost && !e.paidAmount
+export type BudgetTotals = { pledged: number; committed: number; paid: number }
 
-/** Lists every expense and contribution with quick controls; add/edit happen in a modal. */
-export function BudgetManager({ weddingId, currency, entries }: { weddingId: number; currency: string; entries: BudgetRow[] }) {
+const CATEGORY_ICON: Record<(typeof EXPENSE_CATEGORIES)[number], IconName> = {
+  'Venue, Catering & Rooms': 'buildings',
+  'Photo, Video & DJ': 'camera',
+  'Attire, Rings & Beauty': 'dress',
+  Honeymoon: 'airplane',
+  'Drinks & Wedding Cake': 'cake',
+  'Flowers, Decor & Stationery': 'flower',
+  'Ceremonies & Transport': 'car',
+  'Entertainment, Games & Favors': 'music',
+  'Legal, Fees & Contingencies': 'scales',
+  'Pre-Wedding & Thank-You Events': 'champagne',
+}
+// Entries without one are counted with contingencies, as in the totals
+const groupKey = (e: BudgetRow) => (e.entryType === 'expense' ? e.category || 'Legal, Fees & Contingencies' : e.fundingSource || 'Other')
+/** [done, total] of an entry: paid of committed, or received of pledged. */
+const amounts = (e: BudgetRow): [number, number] => (e.entryType === 'expense' ? [e.paidAmount ?? 0, committedOf(e)] : [e.receivedAmount ?? 0, e.pledgedAmount ?? 0])
+const overOf = (e: BudgetRow) => (e.estimatedCost && e.actualCost ? Math.max(e.actualCost - e.estimatedCost, 0) : 0)
+
+/**
+ * The budget: a gauge, then one row per expense category or contributor. A row
+ * opens its entries; an entry opens its details with the actions for it.
+ */
+export function BudgetManager({ weddingId, currency, totals, entries }: { weddingId: number; currency: string; totals: BudgetTotals; entries: BudgetRow[] }) {
   const t = useTranslations('Budget')
+  const td = useTranslations('Dashboard')
   const tOpt = useTranslations('Options')
   const locale = useLocale()
   const [tab, setTab] = useState<Tab>('expense')
-  const [hideEmpty, setHideEmpty] = useState(true)
-  const [editing, setEditing] = useState<Editing>(null)
+  const [showEmpty, setShowEmpty] = useState(false)
+  const [sheet, setSheet] = useState<Sheet | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [pendingId, setPendingId] = useState<number | null>(null)
-  const [, startTransition] = useTransition()
-  const [list, removeOptimistic] = useOptimistic(entries, (state, id: number) => state.filter((e) => e.id !== id))
+  const [busy, startTransition] = useTransition()
 
   const money = (n: number | null | undefined) =>
     new Intl.NumberFormat(INTL_LOCALE[locale], { style: 'currency', currency, maximumFractionDigits: 0 }).format(n ?? 0)
 
-  const expenses = useMemo(
-    () =>
-      list
-        .filter((e) => e.entryType === 'expense')
-        .sort((a, b) => Number(isEmptyExpense(a)) - Number(isEmptyExpense(b)) || (a.dueDate ?? '9').localeCompare(b.dueDate ?? '9') || a.title.localeCompare(b.title)),
-    [list],
-  )
-  const funds = useMemo(() => list.filter((e) => e.entryType === 'fund').sort((a, b) => (b.pledgedAmount ?? 0) - (a.pledgedAmount ?? 0)), [list])
-  const emptyCount = expenses.filter(isEmptyExpense).length
-  const shown = tab === 'expense' ? (hideEmpty ? expenses.filter((e) => !isEmptyExpense(e)) : expenses) : funds
+  const nameOf = (group: Group) =>
+    group.key === 'Other' ? t('other') : optionLabel(tOpt, group.tab === 'expense' ? 'expenseCategory' : 'fundingSource', group.key)
+  const iconOf = (group: Group): IconName => (group.tab === 'expense' ? (CATEGORY_ICON[group.key as keyof typeof CATEGORY_ICON] ?? 'scales') : 'wallet')
+
+  const entriesOf = (group: Group) => entries.filter((e) => e.entryType === group.tab && groupKey(e) === group.key)
+
+  const rowsOf = (type: Tab) => {
+    const known: string[] = [...(type === 'expense' ? EXPENSE_CATEGORIES : FUNDING_SOURCES)]
+    const extra = entries.filter((e) => e.entryType === type && !known.includes(groupKey(e))).map(groupKey)
+    return [...known, ...new Set(extra)].map((key) => {
+      const list = entriesOf({ tab: type, key })
+      const [done, total] = list.reduce(([d, s], e) => [d + amounts(e)[0], s + amounts(e)[1]], [0, 0])
+      return { tab: type, key, done, total, over: list.reduce((sum, e) => sum + overOf(e), 0) }
+    })
+  }
+  const allRows = rowsOf(tab)
+  const rows = showEmpty ? allRows : allRows.filter((r) => r.done > 0 || r.total > 0)
+
+  const overRows = rowsOf('expense').filter((r) => r.over > 0).sort((a, b) => b.over - a.over)
+  const over = overRows.reduce((sum, r) => sum + r.over, 0)
+  const left = totals.pledged - totals.committed
+
+  const entry = sheet?.entryId ? (entries.find((e) => e.id === sheet.entryId) ?? null) : null
+  const group = sheet?.group
 
   const remove = (e: BudgetRow) =>
     startTransition(async () => {
-      removeOptimistic(e.id)
       const res = await deleteBudgetEntryAction(weddingId, e.id)
       setError(res.ok ? null : res.error)
+      if (res.ok) setSheet((current) => (current?.group ? { group: current.group } : null))
     })
 
-  const settle = (e: BudgetRow) => {
-    setPendingId(e.id)
+  const settle = (e: BudgetRow) =>
     startTransition(async () => {
       const res = await settleBudgetEntryAction(weddingId, e.id)
-      setPendingId(null)
       if (!res.ok) return setError(res.error)
       setError(null)
       if (res.celebrate) celebrate({ ...res.celebrate, currency })
     })
-  }
 
-  const tabBtn = (key: Tab, label: string, n: number) => (
-    <button
-      key={key}
-      type="button"
-      role="tab"
-      aria-selected={tab === key}
-      onClick={() => setTab(key)}
-      className={`relative min-h-11 px-4 text-xs font-medium tracking-[0.15em] uppercase transition-colors ${tab === key ? 'text-charcoal' : 'text-charcoal/70 hover:text-charcoal'}`}
-    >
-      {label} <span className="text-charcoal/60">({n})</span>
-      {tab === key && <motion.span layoutId="budget-tab" className="absolute inset-x-2 -bottom-px h-0.5 bg-gold" transition={{ type: 'spring', stiffness: 500, damping: 40 }} />}
-    </button>
-  )
+  const openNew = (type: Tab, preset?: string) => setSheet((current) => ({ group: current?.group, form: { type, entry: null, preset } }))
 
   return (
-    <div className="mt-10">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h4 className="text-xs font-medium tracking-[0.15em] uppercase">{t('allEntries')}</h4>
-          <p className="mt-1 text-sm text-charcoal/75">{t('allEntriesHint')}</p>
+    <div>
+      {/* Gauge */}
+      <div className="relative rounded-3xl bg-mist px-4 pt-6 pb-4">
+        <div className="absolute top-2 right-2 z-10">
+          <Popover
+            label={t('more')}
+            button={<Icon name="dotsVertical" />}
+            buttonClassName="flex size-10 items-center justify-center rounded-full text-xl transition hover:bg-linen"
+            align="end"
+            panelClassName="w-60"
+          >
+            {(close) => (
+              <>
+                {(['expense', 'fund'] as const).map((type) => (
+                  <button
+                    key={type}
+                    type="button"
+                    onClick={() => {
+                      close()
+                      openNew(type)
+                    }}
+                    className="flex min-h-10 w-full items-center gap-2.5 rounded-lg px-2 text-left text-sm font-medium hover:bg-mist"
+                  >
+                    {type === 'expense' ? t('logExpense') : t('logFunding')}
+                  </button>
+                ))}
+                <MenuOption selected={showEmpty} onClick={() => setShowEmpty((v) => !v)}>
+                  {t('showEmpty')}
+                </MenuOption>
+              </>
+            )}
+          </Popover>
         </div>
-        <div className="grid w-full grid-cols-2 gap-3 sm:flex sm:w-auto">
-          <button type="button" className={btnPrimary} onClick={() => setEditing({ type: 'expense', entry: null })}>
-            {t('logExpense')}
-          </button>
-          <button type="button" className={btnSecondary} onClick={() => setEditing({ type: 'fund', entry: null })}>
-            {t('logFunding')}
-          </button>
-        </div>
+        <BudgetGauge
+          fraction={totals.pledged ? totals.committed / totals.pledged : totals.committed > 0 ? 1 : 0}
+          value={money(Math.abs(left))}
+          caption={left >= 0 ? td('leftToSpend') : td('overBudget')}
+          label={td('gaugeLabel', { committed: money(totals.committed), pledged: money(totals.pledged) })}
+        />
+        <ul className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-charcoal/65">
+          {(
+            [
+              ['bg-lime', t('legendCommitted', { amount: money(totals.committed) })],
+              ['bg-amber', t('legendPaid', { amount: money(totals.paid) })],
+              ...(over > 0 ? [['bg-berry', t('legendOver', { amount: money(over) })]] : []),
+            ] as [string, string][]
+          ).map(([dot, label]) => (
+            <li key={dot} className="flex items-center gap-1.5">
+              <span aria-hidden="true" className={`size-2 rounded-full ${dot}`} />
+              {label}
+            </li>
+          ))}
+        </ul>
       </div>
 
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-b border-linen">
-        <div role="tablist" aria-label={t('entries')} className="flex">
-          {tabBtn('expense', t('expenses'), expenses.length)}
-          {tabBtn('fund', t('funding'), funds.length)}
-        </div>
-        {tab === 'expense' && emptyCount > 0 && (
-          <label className="flex min-h-11 cursor-pointer items-center gap-2 text-xs text-charcoal/75">
-            <input type="checkbox" checked={hideEmpty} onChange={(e) => setHideEmpty(e.target.checked)} className="size-4 accent-sage" />
-            {t('hideEmpty', { count: emptyCount })}
-          </label>
-        )}
+      <div className="mt-3 flex gap-1.5" role="group" aria-label={t('entries')}>
+        {(['expense', 'fund'] as const).map((type) => (
+          <button
+            key={type}
+            type="button"
+            aria-pressed={tab === type}
+            onClick={() => setTab(type)}
+            className={`min-h-11 rounded-full px-5 text-sm font-medium transition-colors ${tab === type ? 'bg-charcoal text-white' : 'bg-mist hover:bg-linen'}`}
+          >
+            {type === 'expense' ? t('expenses') : t('funding')}
+          </button>
+        ))}
       </div>
 
-      {error && (
-        <p role="alert" className="mt-3 border border-red-800/30 bg-red-50 px-4 py-2 text-sm text-red-800">
+      {error && !sheet && (
+        <p role="alert" className="mt-3 text-sm text-red-800">
           {error}
         </p>
       )}
 
-      {shown.length === 0 ? (
-        <p className="py-10 text-center text-sm text-charcoal/75">
-          {tab === 'expense' ? t('noExpenses') : t('noContributions')}
-        </p>
+      {rows.length === 0 ? (
+        <div className="mt-3 rounded-3xl border border-dashed border-charcoal/20 px-6 py-10 text-center">
+          <p className="text-sm text-charcoal/70">{tab === 'expense' ? t('noExpenses') : t('noContributions')}</p>
+          <button type="button" onClick={() => openNew(tab)} className={`${btnPrimary} mt-4`}>
+            {tab === 'expense' ? t('logExpense') : t('logFunding')}
+          </button>
+        </div>
       ) : (
-        <motion.ul layout className="divide-y divide-linen" role="tabpanel">
-          <AnimatePresence initial={false} mode="popLayout">
-            {shown.map((e) => (
-              <motion.li
-                key={e.id}
-                layout="position"
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0, transition: { duration: 0.3, ease: EASE_OUT } }}
-                exit={{ opacity: 0, x: -16, transition: { duration: 0.2 } }}
-                className="py-3"
-              >
-                {e.entryType === 'expense' ? (
-                  <EntryRow
-                    title={e.title}
-                    meta={[optionLabel(tOpt, 'expenseCategory', e.category), e.dueDate ? t('due', { date: new Date(e.dueDate).toLocaleDateString(INTL_LOCALE[locale], { day: 'numeric', month: 'short' }) }) : null].filter(Boolean).join(' · ')}
-                    status={optionLabel(tOpt, 'paymentStatus', e.paymentStatus ?? 'Unpaid')}
-                    tone={PAYMENT_TONE[e.paymentStatus ?? 'Unpaid'] ?? PAYMENT_TONE.Unpaid}
-                    figures={[
-                      [t('cost'), money(committedOf(e))],
-                      [t('paid'), money(e.paidAmount)],
-                      [t('left'), money(e.remainingBalance ?? Math.max(committedOf(e) - (e.paidAmount ?? 0), 0))],
-                    ]}
-                    progress={committedOf(e) > 0 ? ((e.paidAmount ?? 0) / committedOf(e)) * 100 : 0}
-                    progressTone="bg-sage"
-                    settleLabel={committedOf(e) > 0 && (e.paidAmount ?? 0) < committedOf(e) ? t('markPaid') : null}
-                    settling={pendingId === e.id}
-                    onSettle={() => settle(e)}
-                    onEdit={() => setEditing({ type: 'expense', entry: e })}
-                    onDelete={() => remove(e)}
-                  />
-                ) : (
-                  <EntryRow
-                    title={e.fundingSource ? optionLabel(tOpt, 'fundingSource', e.fundingSource) : e.title}
-                    meta={isSeededContribution(e) ? null : e.title}
-                    status={optionLabel(tOpt, 'fundingStatus', e.fundingStatus ?? 'Pledged')}
-                    tone={FUNDING_TONE[e.fundingStatus ?? 'Pledged'] ?? FUNDING_TONE.Pledged}
-                    figures={[
-                      [t('pledged'), money(e.pledgedAmount)],
-                      [t('received'), money(e.receivedAmount)],
-                      [t('toCome'), money(Math.max((e.pledgedAmount ?? 0) - (e.receivedAmount ?? 0), 0))],
-                    ]}
-                    progress={(e.pledgedAmount ?? 0) > 0 ? ((e.receivedAmount ?? 0) / e.pledgedAmount!) * 100 : 0}
-                    progressTone="bg-gold"
-                    settleLabel={(e.pledgedAmount ?? 0) > (e.receivedAmount ?? 0) ? t('markReceived') : null}
-                    settling={pendingId === e.id}
-                    onSettle={() => settle(e)}
-                    onEdit={() => setEditing({ type: 'fund', entry: e })}
-                    onDelete={() => remove(e)}
-                  />
-                )}
-              </motion.li>
-            ))}
-          </AnimatePresence>
-        </motion.ul>
+        <ul className="mt-3 rounded-3xl border border-linen p-2">
+          {rows.map((r) => {
+            const pct = r.total ? Math.round((r.done / r.total) * 100) : 0
+            return (
+              <li key={r.key}>
+                <button type="button" onClick={() => setSheet({ group: { tab: r.tab, key: r.key } })} className="flex w-full items-center gap-4 rounded-2xl p-2 text-left transition-colors hover:bg-mist">
+                  <span aria-hidden="true" className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-mist text-2xl">
+                    <Icon name={iconOf(r)} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex justify-between gap-3">
+                      <span className="truncate font-medium">{nameOf(r)}</span>
+                      <span className="text-sm tabular-nums">{pct}%</span>
+                    </span>
+                    <ProgressBar value={pct} className="mt-1.5 h-2 rounded-full bg-linen" barClassName="bg-brand rounded-full" label={nameOf(r)} />
+                    <span className="mt-1 block text-xs text-charcoal/65 tabular-nums">
+                      {money(r.done)} / {money(r.total)}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+
+      {overRows[0] && (
+        <div className="mt-3 flex items-center gap-3 rounded-3xl border border-linen bg-gradient-to-r from-white to-berry/10 p-4">
+          <p className="min-w-0 flex-1 text-sm">{t('overAlert', { category: nameOf(overRows[0]), amount: money(overRows[0].over) })}</p>
+          <button type="button" onClick={() => setSheet({ group: { tab: 'expense', key: overRows[0].key } })} className={`${btnPrimary} shrink-0`}>
+            {t('review')}
+          </button>
+        </div>
       )}
 
       <Modal
-        open={editing !== null}
-        onClose={() => setEditing(null)}
+        open={sheet !== null}
+        onClose={() => setSheet(null)}
+        size="lg"
+        fullScreenOnPhones
         title={
-          editing?.entry
-            ? editing.type === 'expense'
-              ? t('editExpense')
-              : t('editContribution')
-            : editing?.type === 'fund'
-              ? t('logTransfer')
-              : t('logAnExpense')
+          sheet?.form
+            ? sheet.form.entry
+              ? sheet.form.type === 'expense'
+                ? t('editExpense')
+                : t('editContribution')
+              : sheet.form.type === 'fund'
+                ? t('logTransfer')
+                : t('logAnExpense')
+            : entry
+              ? t('entryDetails')
+              : group
+                ? nameOf(group)
+                : ''
         }
       >
-        {editing && (
+        {sheet?.form ? (
           <EntryForm
-            key={`${editing.type}-${editing.entry?.id ?? 'new'}`}
+            key={`${sheet.form.type}-${sheet.form.entry?.id ?? 'new'}`}
             weddingId={weddingId}
-            type={editing.type}
-            entry={editing.entry}
-            onTypeChange={(type) => setEditing({ type, entry: null })}
+            type={sheet.form.type}
+            entry={sheet.form.entry}
+            preset={sheet.form.preset}
+            onTypeChange={(type) => openNew(type)}
             onSaved={(state) => {
-              setEditing(null)
-              setTab(editing.type)
+              setTab(sheet.form!.type)
+              setSheet(sheet.entryId ? { group: sheet.group, entryId: sheet.entryId } : sheet.group ? { group: sheet.group } : null)
               if (state.status === 'success' && state.celebrate) celebrate({ ...state.celebrate, currency })
             }}
           />
-        )}
+        ) : entry ? (
+          <EntryDetails
+            key={entry.id}
+            entry={entry}
+            money={money}
+            busy={busy}
+            error={error}
+            onBack={() => setSheet({ group })}
+            onSettle={() => settle(entry)}
+            onEdit={() => setSheet({ group, entryId: entry.id, form: { type: entry.entryType, entry } })}
+            onDelete={() => remove(entry)}
+          />
+        ) : group ? (
+          <div>
+            {entriesOf(group).length === 0 ? (
+              <p className="py-6 text-center text-sm text-charcoal/70">{group.tab === 'expense' ? t('noExpenses') : t('noContributions')}</p>
+            ) : (
+              <ul className="rounded-3xl border border-linen p-2">
+                {entriesOf(group).map((e) => {
+                  const [done, total] = amounts(e)
+                  return (
+                    <li key={e.id}>
+                      <button type="button" onClick={() => setSheet({ group, entryId: e.id })} className="flex w-full items-center justify-between gap-3 rounded-2xl p-3 text-left hover:bg-mist">
+                        <span className="min-w-0">
+                          <span className="block truncate font-medium">{e.title}</span>
+                          <span className="block text-xs text-charcoal/65 tabular-nums">
+                            {money(done)} / {money(total)}
+                          </span>
+                        </span>
+                        <span className="shrink-0 rounded-full bg-mist px-3 py-1.5 text-xs font-medium">
+                          {e.entryType === 'expense' ? optionLabel(tOpt, 'paymentStatus', e.paymentStatus ?? 'Unpaid') : optionLabel(tOpt, 'fundingStatus', e.fundingStatus ?? 'Pledged')}
+                        </span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+            <button type="button" onClick={() => openNew(group.tab, group.key === 'Other' ? undefined : group.key)} className={`${btnSecondary} mt-4 w-full`}>
+              {group.tab === 'expense' ? t('logExpense') : t('logFunding')}
+            </button>
+          </div>
+        ) : null}
       </Modal>
     </div>
   )
 }
 
-function EntryRow({
-  title,
-  meta,
-  status,
-  tone,
-  figures,
-  progress,
-  progressTone,
-  settleLabel,
-  settling,
+/** Everything recorded about one entry, with the actions for it. */
+function EntryDetails({
+  entry,
+  money,
+  busy,
+  error,
+  onBack,
   onSettle,
   onEdit,
   onDelete,
 }: {
-  title: string
-  meta: string | null
-  status: string
-  tone: string
-  figures: [string, string][]
-  progress: number
-  progressTone: string
-  settleLabel: string | null
-  settling: boolean
+  entry: BudgetRow
+  money: (n: number | null | undefined) => string
+  busy: boolean
+  error: string | null
+  onBack: () => void
   onSettle: () => void
   onEdit: () => void
   onDelete: () => void
 }) {
   const t = useTranslations('Budget')
+  const tOpt = useTranslations('Options')
+  const locale = useLocale()
   const [confirming, setConfirming] = useState(false)
+  const expense = entry.entryType === 'expense'
+  const [done, total] = amounts(entry)
+
+  const facts: [string, string | null][] = expense
+    ? [
+        [t('category'), optionLabel(tOpt, 'expenseCategory', entry.category)],
+        [t('estimated'), money(entry.estimatedCost)],
+        [t('actual'), money(entry.actualCost)],
+        [t('paid'), money(entry.paidAmount)],
+        [t('left'), money(entry.remainingBalance ?? Math.max(total - done, 0))],
+        [t('paymentStatus'), optionLabel(tOpt, 'paymentStatus', entry.paymentStatus ?? 'Unpaid')],
+        [t('dueDate'), entry.dueDate ? new Date(entry.dueDate).toLocaleDateString(INTL_LOCALE[locale], { day: 'numeric', month: 'long', year: 'numeric' }) : null],
+        [t('notes'), entry.notes],
+      ]
+    : [
+        [t('contributor'), entry.fundingSource ? optionLabel(tOpt, 'fundingSource', entry.fundingSource) : null],
+        [t('pledged'), money(entry.pledgedAmount)],
+        [t('received'), money(entry.receivedAmount)],
+        [t('toCome'), money(Math.max(total - done, 0))],
+        [t('status'), optionLabel(tOpt, 'fundingStatus', entry.fundingStatus ?? 'Pledged')],
+        [t('notes'), entry.notes],
+      ]
+
   return (
-    <div className="grid gap-3 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1.6fr)_15.5rem] md:items-center md:gap-6">
-      <div className="min-w-0">
-        <div className="flex items-start justify-between gap-3 md:block">
-          <button type="button" onClick={onEdit} className="block min-w-0 text-left md:w-full" aria-label={t('editLabel', { title })}>
-            <span className="block truncate font-serif text-lg leading-snug font-medium hover:text-sage">{title}</span>
-            {meta && <span className="block truncate text-xs text-charcoal/75">{meta}</span>}
+    <div>
+      <button type="button" onClick={onBack} className="inline-flex min-h-11 items-center gap-1 text-sm text-charcoal/65 hover:text-charcoal">
+        ← {t('back')}
+      </button>
+      <p className="text-2xl font-semibold break-words">{entry.title}</p>
+      <dl className="mt-4 divide-y divide-linen rounded-3xl border border-linen px-4">
+        {facts.map(([label, value]) => (
+          <div key={label} className="flex justify-between gap-4 py-3 text-sm">
+            <dt className="shrink-0 text-charcoal/65">{label}</dt>
+            <dd className="min-w-0 text-right font-medium break-words">{value || '—'}</dd>
+          </div>
+        ))}
+      </dl>
+      {error && (
+        <p role="alert" className="mt-3 text-sm text-red-800">
+          {error}
+        </p>
+      )}
+      <div className="mt-5 grid gap-2 sm:grid-cols-2">
+        {total > done && (
+          <button type="button" onClick={onSettle} disabled={busy} className={btnPrimary}>
+            {busy ? t('saving') : expense ? t('markPaid') : t('markReceived')}
           </button>
-          <span className={`block w-fit shrink-0 border px-2 py-0.5 text-[11px] tracking-wide whitespace-nowrap uppercase md:mt-1.5 ${tone}`}>{status}</span>
-        </div>
+        )}
+        <button type="button" onClick={onEdit} className={btnSecondary}>
+          <Icon name="pencil" />
+          {t('edit')}
+        </button>
       </div>
-
-      <div>
-        <dl className="grid grid-cols-3 gap-2 text-sm">
-          {figures.map(([label, value]) => (
-            <div key={label}>
-              <dt className="text-[11px] tracking-[0.12em] text-charcoal/75 uppercase">{label}</dt>
-              <dd className="font-medium tabular-nums">{value}</dd>
-            </div>
-          ))}
-        </dl>
-        <div className="mt-2 h-1 overflow-hidden bg-linen">
-          <motion.div
-            className={`h-full origin-left ${progressTone}`}
-            initial={false}
-            animate={{ scaleX: Math.min(progress, 100) / 100 }}
-            transition={{ duration: 0.6, ease: EASE_OUT }}
-          />
-        </div>
-      </div>
-
-      <div className="flex items-center justify-end gap-1">
+      <div className="mt-3 flex justify-center gap-2">
         {confirming ? (
           <>
-            <button type="button" onClick={onDelete} className="min-h-11 bg-red-800 px-3 text-xs text-white hover:bg-red-900">
+            <button type="button" onClick={onDelete} disabled={busy} className="min-h-11 rounded-full bg-red-800 px-5 text-sm font-medium text-white">
               {t('delete')}
             </button>
-            <button type="button" onClick={() => setConfirming(false)} className="min-h-11 px-3 text-xs hover:underline">
+            <button type="button" onClick={() => setConfirming(false)} className="min-h-11 px-3 text-sm hover:underline">
               {t('keep')}
             </button>
           </>
         ) : (
-          <>
-            {settleLabel && (
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.95 }}
-                onClick={onSettle}
-                disabled={settling}
-                className="min-h-11 border border-sage/50 px-3 text-xs font-medium tracking-wide whitespace-nowrap text-sage-dark transition-colors hover:bg-sage hover:text-ivory disabled:opacity-60"
-              >
-                {settling ? t('saving') : `✓ ${settleLabel}`}
-              </motion.button>
-            )}
-            <button type="button" onClick={onEdit} aria-hidden="true" tabIndex={-1} className="min-h-11 px-3 text-xs font-medium tracking-[0.12em] text-sage uppercase hover:text-gold">
-              {t('edit')}
-            </button>
-            <button type="button" onClick={() => setConfirming(true)} aria-label={t('deleteLabel', { title })} className="flex size-11 items-center justify-center text-xl leading-none text-charcoal/60 hover:text-red-800">
-              ×
-            </button>
-          </>
+          <button type="button" onClick={() => setConfirming(true)} className="min-h-11 px-3 text-sm font-medium text-red-800 hover:underline">
+            {t('deleteLabel', { title: entry.title })}
+          </button>
         )}
       </div>
     </div>
@@ -342,12 +428,15 @@ function EntryForm({
   weddingId,
   type,
   entry,
+  preset,
   onTypeChange,
   onSaved,
 }: {
   weddingId: number
   type: Tab
   entry: BudgetRow | null
+  /** Starting category or contributor for a new entry. */
+  preset?: string
   onTypeChange: (t: Tab) => void
   onSaved: (state: LogEntryState) => void
 }) {
@@ -363,9 +452,9 @@ function EntryForm({
   return (
     <form action={action} noValidate className="space-y-5">
       {!entry && (
-        <div className="grid grid-cols-2 border border-linen text-xs tracking-[0.15em] uppercase">
+        <div className="grid grid-cols-2 gap-1 rounded-full bg-mist p-1 text-sm">
           {(['expense', 'fund'] as const).map((key) => (
-            <button key={key} type="button" onClick={() => onTypeChange(key)} aria-pressed={type === key} className={`min-h-11 transition-colors ${type === key ? 'bg-sage text-ivory' : 'bg-white hover:bg-ivory'}`}>
+            <button key={key} type="button" onClick={() => onTypeChange(key)} aria-pressed={type === key} className={`min-h-11 rounded-full transition-colors ${type === key ? 'bg-charcoal text-white' : 'hover:bg-linen'}`}>
               {key === 'expense' ? t('expense') : t('funding')}
             </button>
           ))}
@@ -385,7 +474,7 @@ function EntryForm({
       {type === 'expense' ? (
         <>
           <F name="title" label={t('whatFor')} placeholder={t('whatForPlaceholder')} defaultValue={entry?.title} error={err('title')} data-autofocus />
-          <S name="category" label={t('category')} options={EXPENSE_CATEGORIES} group="expenseCategory" placeholder={t('choose')} defaultValue={entry?.category} error={err('category')} />
+          <S name="category" label={t('category')} options={EXPENSE_CATEGORIES} group="expenseCategory" placeholder={t('choose')} defaultValue={entry ? entry.category : preset} error={err('category')} />
           <div className="grid grid-cols-3 gap-3">
             <F name="estimatedCost" label={t('estimated')} type="number" min={0} inputMode="decimal" defaultValue={num(entry?.estimatedCost)} error={err('estimatedCost')} />
             <F name="actualCost" label={t('actual')} type="number" min={0} inputMode="decimal" defaultValue={num(entry?.actualCost)} error={err('actualCost')} />
@@ -398,7 +487,7 @@ function EntryForm({
         </>
       ) : (
         <>
-          <S name="fundingSource" label={t('contributor')} options={FUNDING_SOURCES} group="fundingSource" placeholder={t('choose')} defaultValue={entry?.fundingSource} error={err('fundingSource')} />
+          <S name="fundingSource" label={t('contributor')} options={FUNDING_SOURCES} group="fundingSource" placeholder={t('choose')} defaultValue={entry ? entry.fundingSource : preset} error={err('fundingSource')} />
           <S name="fundingStatus" label={t('status')} options={FUNDING_STATUSES} group="fundingStatus" defaultValue={entry?.fundingStatus} />
           <div className="grid grid-cols-2 gap-3">
             <F name="pledgedAmount" label={t('pledged')} type="number" min={0} inputMode="decimal" defaultValue={num(entry?.pledgedAmount)} error={err('pledgedAmount')} />

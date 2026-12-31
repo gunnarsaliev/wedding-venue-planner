@@ -30,7 +30,8 @@
   },
   "Finance": {
     "metaTitle": "Сватбен бюджет",
-    "vendorBlocked": "Бюджетът не е достъпен за акаунти на доставчици."
+    "vendorBlocked": "Бюджетът не е достъпен за акаунти на доставчици.",
+    "pledged": "{amount} обещани"
   },
   "Sidebar": {
     "label": "Работно пространство",
@@ -820,18 +821,13 @@
     "saving": "Запазване…"
   },
   "Budget": {
-    "allEntries": "Всички записи",
-    "allEntriesHint": "Променяйте суми, отбелязвайте плащания или премахвайте записи.",
     "logExpense": "+ Добави разход",
     "logFunding": "+ Добави финансиране",
     "entries": "Записи в бюджета",
     "expenses": "Разходи",
     "funding": "Финансиране",
-    "hideEmpty": "Скрий {count, plural, one {# празна категория} other {# празни категории}}",
     "noExpenses": "Все още няма разходи със суми.",
     "noContributions": "Все още няма записан принос.",
-    "due": "срок {date}",
-    "cost": "Цена",
     "paid": "Платено",
     "left": "Остава",
     "markPaid": "Отбележи платено",
@@ -843,7 +839,6 @@
     "editContribution": "Редакция на принос",
     "logTransfer": "Запиши постъпление",
     "logAnExpense": "Запиши разход",
-    "editLabel": "Редактирай {title}",
     "deleteLabel": "Изтрий {title}",
     "delete": "Изтрий",
     "keep": "Запази",
@@ -862,7 +857,17 @@
     "status": "Статус",
     "notes": "Бележки",
     "saveChanges": "Запази промените",
-    "saveEntry": "Запази записа"
+    "saveEntry": "Запази записа",
+    "more": "Опции за бюджета",
+    "showEmpty": "Покажи празните редове",
+    "legendCommitted": "{amount} поети",
+    "legendPaid": "{amount} платени",
+    "legendOver": "{amount} над бюджета",
+    "overAlert": "{category}: {amount} над прогнозата.",
+    "review": "Преглед",
+    "entryDetails": "Данни за записа",
+    "back": "Назад",
+    "other": "Други"
   },
   "Guests": {
     "metaTitle": "Гости",

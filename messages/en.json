@@ -30,7 +30,8 @@
   },
   "Finance": {
     "metaTitle": "Wedding Budget",
-    "vendorBlocked": "The budget isn’t available to vendor accounts."
+    "vendorBlocked": "The budget isn’t available to vendor accounts.",
+    "pledged": "{amount} pledged"
   },
   "Sidebar": {
     "label": "Workspace",
@@ -820,18 +821,13 @@
     "saving": "Saving…"
   },
   "Budget": {
-    "allEntries": "All entries",
-    "allEntriesHint": "Edit amounts, mark payments, or remove entries.",
     "logExpense": "+ Log expense",
     "logFunding": "+ Log funding",
     "entries": "Budget entries",
     "expenses": "Expenses",
     "funding": "Funding",
-    "hideEmpty": "Hide {count} empty {count, plural, one {category} other {categories}}",
     "noExpenses": "No expenses with amounts yet.",
     "noContributions": "No contributions recorded yet.",
-    "due": "due {date}",
-    "cost": "Cost",
     "paid": "Paid",
     "left": "Left",
     "markPaid": "Mark paid",
@@ -843,7 +839,6 @@
     "editContribution": "Edit contribution",
     "logTransfer": "Log a funding transfer",
     "logAnExpense": "Log an expense",
-    "editLabel": "Edit {title}",
     "deleteLabel": "Delete {title}",
     "delete": "Delete",
     "keep": "Keep",
@@ -862,7 +857,17 @@
     "status": "Status",
     "notes": "Notes",
     "saveChanges": "Save changes",
-    "saveEntry": "Save entry"
+    "saveEntry": "Save entry",
+    "more": "Budget options",
+    "showEmpty": "Show empty rows",
+    "legendCommitted": "{amount} committed",
+    "legendPaid": "{amount} paid",
+    "legendOver": "{amount} over",
+    "overAlert": "{category} is {amount} over its estimate.",
+    "review": "Review",
+    "entryDetails": "Entry details",
+    "back": "Back",
+    "other": "Other"
   },
   "Guests": {
     "metaTitle": "Guests",

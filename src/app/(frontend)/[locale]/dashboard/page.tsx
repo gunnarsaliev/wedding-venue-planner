@@ -226,7 +226,7 @@ async function Workspace({ payload, user, wedding }: { payload: Payload; user: U
             {t('noVenues')}
           </p>
         ) : (
-          <Stagger as="ul" className="mt-6 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+          <Stagger as="ul" className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
             {venues.map((v) => (
               <StaggerItem as="li" key={v.id} className={`${cardCls} card-lift flex flex-col p-6`}>
                 <div className="flex items-start justify-between gap-3">
@@ -280,7 +280,7 @@ async function Workspace({ payload, user, wedding }: { payload: Payload; user: U
           </div>
         </div>
 
-        <div className="mt-6 grid gap-8 lg:grid-cols-[1fr_1.5fr]">
+        <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[1fr_1.5fr]">
           <div>
             <p className="font-serif text-4xl font-medium">
               <AnimatedNumber value={taskPct} suffix="%" />{' '}
@@ -347,7 +347,7 @@ async function Workspace({ payload, user, wedding }: { payload: Payload; user: U
       </Reveal>
 
       {/* Guests & timeline */}
-      <Stagger className="mt-8 grid gap-6 sm:mt-10 lg:grid-cols-2">
+      <Stagger className="mt-8 grid grid-cols-1 gap-6 sm:mt-10 lg:grid-cols-2">
         <StaggerItem as="section" aria-labelledby="guests-heading" className={`${cardCls} p-5 sm:p-8`}>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>

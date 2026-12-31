@@ -4,8 +4,9 @@ import { redirect } from 'next/navigation'
 
 import { PageShell } from '@/components/ui/Hero'
 import { cardCls } from '@/components/ui/styles'
-import type { Locale } from '@/i18n/locales'
+import { INTL_LOCALE, type Locale } from '@/i18n/locales'
 import { loginHref, redirect as localeRedirect } from '@/i18n/navigation'
+import { formatMoney, summarizeFinances } from '@/lib/finance'
 import { getCurrentUser, getPayloadClient, resolveActiveWedding } from '@/lib/session'
 
 import { FinancialOverview } from '../FinancialOverview'
@@ -42,7 +43,7 @@ export default async function FinancePage() {
   })
 
   return (
-    <PageShell person={{ name: user.name, city: active.city }} title={t('metaTitle')} subtitle={active.title}>
+    <PageShell person={{ name: user.name, city: active.city }} title={t('metaTitle')} subtitle={`${t('pledged', { amount: formatMoney(summarizeFinances(docs).totalPledged, active.currency, INTL_LOCALE[locale]) })} · ${active.title}`}>
       <FinancialOverview wedding={active} budget={docs} showTitle={false} />
     </PageShell>
   )

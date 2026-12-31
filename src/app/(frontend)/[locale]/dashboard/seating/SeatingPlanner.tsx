@@ -323,7 +323,7 @@ export function SeatingPlanner({
         )}
       </AnimatePresence>
 
-      <div className={`mt-4 grid items-start gap-4 lg:grid-cols-[17rem_minmax(0,1fr)] ${selectedTable ? 'xl:grid-cols-[17rem_minmax(0,1fr)_19rem]' : ''}`}>
+      <div className={`mt-4 grid grid-cols-1 items-start gap-4 lg:grid-cols-[17rem_minmax(0,1fr)] ${selectedTable ? 'xl:grid-cols-[17rem_minmax(0,1fr)_19rem]' : ''}`}>
         {/* Unseated guests */}
         <section
           aria-labelledby="unseated-heading"

@@ -230,7 +230,7 @@ export function GuestManager({ weddingId, weddingSlug, guests, venues }: { weddi
         </Popover>
       </div>
 
-      <div className="-mx-4 mt-3 flex gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:gap-2 sm:px-0" role="group" aria-label={t('filterLabel')}>
+      <div className="mt-3 flex flex-wrap gap-1.5 sm:gap-2" role="group" aria-label={t('filterLabel')}>
         {(Object.keys(FILTERS) as (keyof typeof FILTERS)[]).map((key) => (
           <button
             key={key}

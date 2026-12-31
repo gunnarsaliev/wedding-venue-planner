@@ -56,7 +56,10 @@ export const Users: CollectionConfig = {
     defaultColumns: ['name', 'email', 'role', 'agencyName'],
     group: 'Workspace',
   },
-  auth: true,
+  auth: {
+    // Stay signed in for 30 days (seconds). Payload's default is 2 hours.
+    tokenExpiration: 60 * 60 * 24 * 30,
+  },
   access: {
     read: readUsers,
     create: createUsers,
